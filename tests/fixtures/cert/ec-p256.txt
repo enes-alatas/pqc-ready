@@ -1,0 +1,21 @@
+notBefore=2026-12-03 17:28:45Z
+notAfter=2026-12-04 17:28:45Z
+Certificate:
+    Data:
+        Signature Algorithm: ecdsa-with-SHA256
+        Issuer: CN=ec.test
+        Validity
+            Not Before: Dec  3 17:28:45 2026 GMT
+            Not After : Dec  4 17:28:45 2026 GMT
+        Subject: CN=ec.test
+        Subject Public Key Info:
+            Public Key Algorithm: id-ecPublicKey
+                Public-Key: (256 bit)
+                pub:
+                    04:7e:b2:2a:df:64:99:fb:39:2c:b5:0f:22:65:19:
+                    8a:af:86:a2:e6:b7:29:54:94:22:82:b1:29:59:fb:
+                    40:bc:6f:00:7e:8b:c1:0f:ca:84:8a:44:c9:2c:62:
+                    1c:66:6c:6f:36:92:c1:90:27:bd:4f:36:7c:ed:fa:
+                    42:23:a3:40:db
+                ASN1 OID: prime256v1
+                NIST CURVE: P-256
