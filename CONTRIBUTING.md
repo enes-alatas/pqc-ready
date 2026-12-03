@@ -33,5 +33,24 @@ If your change touches a probe or the grading, it needs:
 
 ## Development
 
-Development needs OpenSSL 3.5+ and OpenSSH 9.9+ on your `PATH`. Setup
-instructions will land with the first probe.
+You need [uv](https://docs.astral.sh/uv/), OpenSSL 3.5+ and, for the SSH
+probe, OpenSSH 9.9+. uv installs the right Python (see `.python-version`)
+and the dev tools: ruff, mypy and pytest. The scanner itself has no Python
+dependencies.
+
+```bash
+openssl version              # must say 3.5 or newer
+uv sync                      # create .venv with the dev tools
+uv run ruff format .         # format
+uv run ruff check .          # lint
+uv run mypy                  # type-check (strict)
+uv run pytest                # tests
+```
+
+CI runs the same four checks, and a PR must pass all of them.
+
+If your system `openssl` is older, point the tests at a newer one with
+`PQC_READY_OPENSSL=/path/to/openssl`. The live tests start their own
+`openssl s_server` on 127.0.0.1. They are skipped if no OpenSSL 3.5+ is
+found, but CI sets `PQC_READY_REQUIRE_LIVE=1` so they can never be skipped
+there. Debian 13 (trixie) ships OpenSSL 3.5.

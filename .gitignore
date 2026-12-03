@@ -10,3 +10,4 @@ build/
 .env.*
 # scan output written during local runs
 /out/
+.mypy_cache/

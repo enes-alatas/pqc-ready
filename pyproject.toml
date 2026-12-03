@@ -1,0 +1,54 @@
+[project]
+name = "pqc-ready"
+version = "0.0.1"
+description = "Post-quantum readiness scanner for public TLS and SSH endpoints"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pqc_ready"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = [
+  "E", "W", "F",   # pycodestyle, pyflakes
+  "I",             # isort
+  "UP",            # pyupgrade: modern syntax for the target version
+  "B",             # bugbear
+  "SIM",           # simplify
+  "PT",            # pytest style
+  "PTH",           # pathlib over os.path
+  "S",             # bandit: subprocess and other security checks
+  "RUF",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests assert, and start local openssl processes on purpose.
+"tests/**" = ["S101", "S603", "S607"]
+# The probes exist to run openssl and ssh; arguments are lists, never a shell.
+"src/pqc_ready/probes/**" = ["S603"]
+
+[tool.mypy]
+strict = true
+files = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["--strict-markers", "-ra"]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
