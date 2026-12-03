@@ -1,0 +1,73 @@
+CONNECTED(00000003)
+---
+Certificate chain
+ 0 s:CN=localhost
+   i:CN=localhost
+   a:PKEY: EC, (prime256v1); sigalg: ecdsa-with-SHA256
+   v:NotBefore: Dec  3 15:29:04 2026 GMT; NotAfter: Dec  4 15:29:04 2026 GMT
+---
+Server certificate
+-----BEGIN CERTIFICATE-----
+MIIBfTCCASOgAwIBAgIUBAuY2fUr3yxdiHsREQUrF6Md1d8wCgYIKoZIzj0EAwIw
+FDESMBAGA1UEAwwJbG9jYWxob3N0MB4XDTI2MTIwMzE1MjkwNFoXDTI2MTIwNDE1
+MjkwNFowFDESMBAGA1UEAwwJbG9jYWxob3N0MFkwEwYHKoZIzj0CAQYIKoZIzj0D
+AQcDQgAEBnjxXsBIpXd4cM3gIpLBrkrj4LiZZHzSQLZVIDa4mRXDq8S1cN4Z0z7E
+qgcUmu7SUIjT6JpAwIZYQlHClGpHPKNTMFEwHQYDVR0OBBYEFPK9iNkhyIEgzKzz
+ldg30YS4HKpeMB8GA1UdIwQYMBaAFPK9iNkhyIEgzKzzldg30YS4HKpeMA8GA1Ud
+EwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAwRQIhAOTGcQIIFEdtP3kf4nC9Fwhv
+GfStucZIOT0L7Hzc09eEAiBUJDfmTiS5aTpsWT3NmgjEDeCYT9QK+/BvXhdQJCs0
+ng==
+-----END CERTIFICATE-----
+subject=CN=localhost
+issuer=CN=localhost
+---
+No client certificate CA names sent
+Peer signing digest: SHA256
+Peer signature type: ecdsa_secp256r1_sha256
+Peer Temp Key: ECDH, prime256v1, 256 bits
+---
+SSL handshake has read 874 bytes and written 476 bytes
+Verification error: self-signed certificate
+---
+New, TLSv1.2, Cipher is ECDHE-ECDSA-AES256-GCM-SHA384
+Protocol: TLSv1.2
+Server public key is 256 bit
+Secure Renegotiation IS supported
+Compression: NONE
+Expansion: NONE
+No ALPN negotiated
+SSL-Session:
+    Protocol  : TLSv1.2
+    Cipher    : ECDHE-ECDSA-AES256-GCM-SHA384
+    Session-ID: 70FE50BED7652BAB6B2E62BCA427163684D26AD8836D8B300D924BC3699B4905
+    Session-ID-ctx: 
+    Master-Key: 8E954EB0E45B8177485851CF89DF42FA37BC0731E107FCEBCF819E95512EE242196D1B22B80DE7AB904AC31FBDAB5E6B
+    PSK identity: None
+    PSK identity hint: None
+    SRP username: None
+    TLS session ticket lifetime hint: 7200 (seconds)
+    TLS session ticket:
+    0000 - 0a 5e 6b 16 37 72 ba 4e-aa 55 2b d2 35 79 74 5e   .^k.7r.N.U+.5yt^
+    0010 - 2a 27 59 db 3e fd 44 7b-31 b6 54 18 c8 25 d3 a9   *'Y.>.D{1.T..%..
+    0020 - c0 06 71 34 7c 99 92 58-a1 8c 33 15 5f 34 40 bb   ..q4|..X..3._4@.
+    0030 - 3f f4 4f 71 95 9f be 7e-f3 8e 79 63 b1 40 3a f2   ?.Oq...~..yc.@:.
+    0040 - e5 07 97 69 32 17 4b cb-d2 72 9e b1 68 7e 38 eb   ...i2.K..r..h~8.
+    0050 - 78 82 78 49 64 5c 0b 8e-fe d7 eb 2a 42 12 10 80   x.xId\.....*B...
+    0060 - 99 97 43 ef fe 32 fd 7a-7b 3b 0b 01 4d 92 bc 15   ..C..2.z{;..M...
+    0070 - 9e 64 3c 40 a6 b2 b1 a3-01 72 71 ed c8 49 f4 79   .d<@.....rq..I.y
+    0080 - d6 fd 28 c7 98 f2 1a 71-55 2b 59 bb ec bb 5a f9   ..(....qU+Y...Z.
+    0090 - 20 ed 26 be 3c 15 14 d6-e3 e4 f5 9a 6d 4b 87 81    .&.<.......mK..
+    00a0 - 02 db 5f bd ea e1 a7 f8-73 9a ac 33 4d 6e 12 7c   .._.....s..3Mn.|
+
+    Start Time: 1796311816
+    Timeout   : 7200 (sec)
+    Verify return code: 18 (self-signed certificate)
+    Extended master secret: yes
+---
+Connecting to 127.0.0.1
+depth=0 CN=localhost
+verify error:num=18:self-signed certificate
+verify return:1
+depth=0 CN=localhost
+verify return:1
+DONE
