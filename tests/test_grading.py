@@ -1,0 +1,193 @@
+"""Tests for TLS grading: every rule in METHODOLOGY.md §3, plus the gaps."""
+
+from pathlib import Path
+
+import pytest
+from conftest import OPENSSL, ServerFactory, needs_openssl
+
+from pqc_ready.grading import Grade, grade_tls
+from pqc_ready.probes.tls import PQ_GROUPS, Handshake, TlsProbe, probe_tls
+
+
+def ok(group: str | None, protocol: str = "TLSv1.3") -> Handshake:
+    return Handshake(offered="-", completed=True, protocol=protocol, group=group)
+
+
+def failed(error: str = "handshake failure (TLS alert 40)") -> Handshake:
+    return Handshake(offered="-", completed=False, error=error)
+
+
+def probe(
+    preferred: Handshake,
+    accepted: tuple[str, ...] = (),
+    baseline: Handshake | None = None,
+    t2_failure: Handshake | None = None,
+) -> TlsProbe:
+    """T2 groups not in ``accepted`` end as ``t2_failure`` (default: alert 40)."""
+    refused = t2_failure or failed()
+    return TlsProbe(
+        host="example.test",
+        port=443,
+        openssl_version="3.5.9",
+        preferred=preferred,
+        supported={g: ok(g) if g in accepted else refused for g in PQ_GROUPS},
+        baseline=baseline or ok("X25519"),
+    )
+
+
+@pytest.mark.parametrize(
+    ("p", "expected"),
+    [
+        pytest.param(
+            probe(ok("X25519MLKEM768"), ("X25519MLKEM768",)),
+            Grade.READY,
+            id="hybrid-picked",
+        ),
+        pytest.param(
+            probe(ok("X25519"), ("X25519MLKEM768",)),
+            Grade.HYBRID_PARTIAL,
+            id="hybrid-accepted-not-picked",
+        ),
+        pytest.param(
+            probe(ok("secp256r1"), ("SecP384r1MLKEM1024",)),
+            Grade.HYBRID_PARTIAL,
+            id="only-mlkem1024-accepted",
+        ),
+        pytest.param(probe(ok("X25519")), Grade.CLASSICAL_ONLY, id="classical"),
+        pytest.param(
+            probe(ok("X25519", "TLSv1.2")), Grade.CLASSICAL_ONLY, id="tls12-only"
+        ),
+        pytest.param(
+            probe(failed(), baseline=ok("secp256r1")),
+            Grade.CLASSICAL_ONLY,
+            id="t1-failed-baseline-classical",
+        ),
+        pytest.param(
+            probe(failed("connection failed"), baseline=failed("connection failed")),
+            Grade.COULD_NOT_TEST,
+            id="unreachable",
+        ),
+        pytest.param(
+            probe(failed(), ("X25519MLKEM768",)),
+            Grade.COULD_NOT_TEST,
+            id="preference-unobservable",
+        ),
+        pytest.param(
+            probe(ok("X25519"), t2_failure=failed("timed out")),
+            Grade.COULD_NOT_TEST,
+            id="t2-timed-out",
+        ),
+        pytest.param(
+            probe(ok("X25519"), t2_failure=failed("connection failed")),
+            Grade.COULD_NOT_TEST,
+            id="t2-connection-failed",
+        ),
+        pytest.param(
+            probe(ok("X25519"), t2_failure=ok(None)),
+            Grade.COULD_NOT_TEST,
+            id="t2-group-unread",
+        ),
+        pytest.param(
+            probe(ok("X25519"), t2_failure=ok("X25519")),
+            Grade.CLASSICAL_ONLY,
+            id="t2-completed-on-another-group",
+        ),
+        pytest.param(
+            probe(ok(None), ("X25519MLKEM768",)),
+            Grade.COULD_NOT_TEST,
+            id="t1-group-unread-hybrid-accepted",
+        ),
+        pytest.param(
+            probe(ok(None)),
+            Grade.CLASSICAL_ONLY,
+            id="t1-group-unread-hybrid-refused",
+        ),
+        pytest.param(
+            probe(
+                ok(None, "TLSv1.2"),
+                baseline=ok(None, "TLSv1.2"),
+                t2_failure=failed("unsupported protocol (TLS alert 70)"),
+            ),
+            Grade.CLASSICAL_ONLY,
+            id="tls12-rsa-key-transport",
+        ),
+        pytest.param(
+            probe(failed("timed out"), ("X25519MLKEM768",), failed("timed out")),
+            Grade.COULD_NOT_TEST,
+            id="only-t2-completed",
+        ),
+    ],
+)
+def test_grade_tls(p: TlsProbe, expected: Grade) -> None:
+    assert grade_tls(p).grade is expected
+
+
+def test_basis_names_the_observation() -> None:
+    graded = grade_tls(probe(ok("X25519"), ("X25519MLKEM768",)))
+    assert "X25519MLKEM768" in graded.basis
+    assert "X25519" in graded.basis
+
+
+@pytest.mark.parametrize(
+    "p",
+    [
+        probe(ok(None), ("X25519MLKEM768",)),
+        probe(ok(None)),
+        probe(ok(None, "TLSv1.2"), baseline=ok(None, "TLSv1.2")),
+        probe(failed(), baseline=ok(None)),
+    ],
+)
+def test_basis_never_prints_an_unknown_as_a_value(p: TlsProbe) -> None:
+    assert "None" not in grade_tls(p).basis
+
+
+def test_t2_failure_basis_names_group_and_reason() -> None:
+    basis = grade_tls(probe(ok("X25519"), t2_failure=failed("timed out"))).basis
+    assert "X25519MLKEM768 (timed out)" in basis
+
+
+def test_only_t2_completed_states_both_results() -> None:
+    basis = grade_tls(
+        probe(failed("timed out"), ("X25519MLKEM768",), failed("timed out"))
+    ).basis
+    assert "T2 accepted X25519MLKEM768" in basis
+    assert "T1 failed (timed out)" in basis
+    assert "No handshake completed" not in basis
+
+
+@needs_openssl
+class TestLiveLocalServer:
+    """Grade real probes of local s_server instances."""
+
+    def test_hybrid_refused_with_an_alert_is_classical_only(
+        self, tls_server: ServerFactory
+    ) -> None:
+        g = grade_tls(live(tls_server("-groups", "X25519:secp256r1")))
+        assert g.grade is Grade.CLASSICAL_ONLY
+
+    def test_tls12_rsa_key_transport_is_classical_only(
+        self, tls_server: ServerFactory, rsa_cert: tuple[Path, Path]
+    ) -> None:
+        cert, key = rsa_cert
+        port = tls_server(
+            "-tls1_2", "-cipher", "AES128-SHA:@SECLEVEL=0",
+            "-cert", str(cert), "-key", str(key),
+        )  # fmt: skip
+        g = grade_tls(live(port))
+        assert g.grade is Grade.CLASSICAL_ONLY
+        assert "None" not in g.basis
+
+
+def live(port: int) -> TlsProbe:
+    return probe_tls(
+        "127.0.0.1", port, servername="localhost", openssl=OPENSSL, timeout=10
+    )
+
+
+def test_grade_labels_match_the_methodology() -> None:
+    assert [str(g) for g in Grade] == [
+        "Ready",
+        "Hybrid partial",
+        "Classical only",
+        "Could not test",
+    ]
