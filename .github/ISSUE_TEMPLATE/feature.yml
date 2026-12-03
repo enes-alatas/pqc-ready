@@ -1,0 +1,23 @@
+name: Feature
+description: Something new a user can do or see
+labels: ["new feature"]
+body:
+  - type: textarea
+    id: today
+    attributes:
+      label: Today
+      description: What the user sees today, and what is missing.
+    validations:
+      required: true
+  - type: textarea
+    id: scenarios
+    attributes:
+      label: Acceptance scenarios
+      description: One per line, as `WHEN <situation> THEN <what is seen>`, each with how it is checked.
+    validations:
+      required: true
+  - type: input
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: One line on what this issue does not cover.

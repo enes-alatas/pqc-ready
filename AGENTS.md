@@ -1,0 +1,14 @@
+# AGENTS.md
+
+This file orients AI agents working on this repo. `CLAUDE.md` is a symlink
+to it.
+
+- Read `docs/CONVENTIONS.md` before committing. The commit and PR rules are
+  enforced in review.
+- `docs/METHODOLOGY.md` is the contract for what the scanner checks. Code
+  that disagrees with it is a bug. A change to it needs the maintainer's
+  sign-off.
+- The probes must call real `openssl` (3.5+) and `ssh` binaries and parse
+  their output. Don't reimplement handshakes, and don't infer results.
+- Never probe a host in tests. Tests run against local `openssl s_server`
+  or `sshd` instances, or against recorded output fixtures.

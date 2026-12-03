@@ -1,0 +1,11 @@
+name: Documentation
+description: A doc that is missing, wrong, or unclear (including the methodology)
+labels: ["documentation"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong or missing
+      description: For a methodology change, cite the source (RFC, draft, FIPS).
+    validations:
+      required: true

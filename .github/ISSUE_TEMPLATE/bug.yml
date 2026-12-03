@@ -1,0 +1,26 @@
+name: Bug
+description: Something the scanner or report does wrong, including a wrong result
+labels: ["bug"]
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed behavior
+      description: What happens, in 2-3 sentences. For a wrong result, include what the report said.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should happen instead, and how you know (e.g. openssl/ssh output, a spec).
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      description: A wrong "ready" grade is at least high.
+      options: [critical, high, medium, low]
+    validations:
+      required: true
