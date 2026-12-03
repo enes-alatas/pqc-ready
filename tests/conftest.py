@@ -1,16 +1,18 @@
-"""Shared fixtures: local OpenSSL test servers. Nothing here leaves 127.0.0.1."""
+"""Shared fixtures: local OpenSSL and OpenSSH test servers on 127.0.0.1 only."""
 
 import os
+import re
 import shutil
 import socket
 import subprocess
 import time
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
-from pqc_ready.probes import tls
+from pqc_ready.probes import ssh, tls
 
 OPENSSL = os.environ.get("PQC_READY_OPENSSL", "openssl")
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -109,6 +111,109 @@ def tls_server(ec_cert: tuple[Path, Path]) -> Iterator[ServerFactory]:
             else:
                 return port
         pytest.fail("s_server did not start")
+
+    yield start
+    for proc in procs:
+        proc.terminate()
+        proc.wait(timeout=5)
+
+
+# --- SSH --------------------------------------------------------------------
+
+SSH = os.environ.get("PQC_READY_SSH", "ssh")
+SSH_KEYGEN = os.environ.get("PQC_READY_SSH_KEYGEN", "ssh-keygen")
+SSHD = os.environ.get("PQC_READY_SSHD") or shutil.which("sshd") or "/usr/sbin/sshd"
+#: OpenSSH 10 sshd starts these helpers. A non-standard install must name them.
+SSHD_SESSION = os.environ.get("PQC_READY_SSHD_SESSION")
+SSHD_AUTH = os.environ.get("PQC_READY_SSHD_AUTH")
+
+
+def _sshd_version() -> tuple[int, int] | None:
+    # Older sshd has no -V; it then prints its version in the usage text.
+    proc = subprocess.run(
+        [SSHD, "-V"], capture_output=True, text=True, check=False, timeout=10
+    )
+    m = re.search(r"OpenSSH_(\d+)\.(\d+)", proc.stderr + proc.stdout)
+    return (int(m[1]), int(m[2])) if m else None
+
+
+def _openssh_ok() -> bool:
+    """Both the ssh client and sshd must be OpenSSH 9.9+."""
+    if shutil.which(SSH) is None or not Path(SSHD).exists():
+        return False
+    try:
+        ssh.require_openssh(SSH)
+        sshd_version = _sshd_version()
+    except (ssh.OpenSSHTooOldError, subprocess.SubprocessError, OSError):
+        return False
+    return sshd_version is not None and sshd_version >= ssh.MIN_OPENSSH
+
+
+OPENSSH_OK = _openssh_ok()
+
+if os.environ.get("PQC_READY_REQUIRE_LIVE") and not OPENSSH_OK:
+    msg = f"PQC_READY_REQUIRE_LIVE is set but {SSH!r}/{SSHD!r} are not OpenSSH 9.9+"
+    raise RuntimeError(msg)
+
+needs_openssh = pytest.mark.skipif(
+    not OPENSSH_OK, reason="needs OpenSSH 9.9+ ssh and sshd (set PQC_READY_SSH/SSHD)"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SshServer:
+    port: int
+    log: Path
+    """sshd's own log, to check what the probe did on the server side."""
+
+
+type SshServerFactory = Callable[..., SshServer]
+
+
+@pytest.fixture
+def ssh_server(tmp_path: Path) -> Iterator[SshServerFactory]:
+    """Start a throwaway sshd on 127.0.0.1 with the given KexAlgorithms."""
+    procs: list[subprocess.Popen[bytes]] = []
+
+    def start(kex: str, host_key_type: str = "ed25519") -> SshServer:
+        d = tmp_path / f"sshd{len(procs)}"
+        d.mkdir()
+        host_key = d / "host_key"
+        subprocess.run(
+            [SSH_KEYGEN, "-q", "-t", host_key_type, "-N", "", "-f", host_key],
+            check=True,
+            capture_output=True,
+        )
+        port = free_port()
+        log = d / "sshd.log"
+        config = [
+            f"Port {port}",
+            "ListenAddress 127.0.0.1",
+            f"HostKey {host_key}",
+            "PidFile none",
+            "UsePAM no",
+            f"KexAlgorithms {kex}",
+        ]
+        if SSHD_SESSION:
+            config.append(f"SshdSessionPath {SSHD_SESSION}")
+        if SSHD_AUTH:
+            config.append(f"SshdAuthPath {SSHD_AUTH}")
+        (d / "sshd_config").write_text("\n".join(config) + "\n")
+        proc = subprocess.Popen(
+            [SSHD, "-D", "-f", d / "sshd_config", "-E", log],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        procs.append(proc)
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+            except OSError:
+                time.sleep(0.05)
+            else:
+                return SshServer(port=port, log=log)
+        pytest.fail(f"sshd did not start: {log.read_text() if log.exists() else ''}")
 
     yield start
     for proc in procs:
