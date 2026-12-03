@@ -1,7 +1,7 @@
 # Methodology
 
-*Status: **draft for maintainer sign-off**. Until it is accepted, no probe
-code is written against it.*
+*Status: **accepted** (2026-12-03, #2). Probe code follows this page. A
+change to it needs the maintainer's sign-off.*
 
 This page explains what pqc-ready checks, how it checks it, how it grades
 the result, and what it does **not** check. It is written for the people who
