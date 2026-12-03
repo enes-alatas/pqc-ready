@@ -50,8 +50,16 @@ uv run pytest                # tests
 
 CI runs the same four checks, and a PR must pass all of them.
 
-If your system `openssl` is older, point the tests at a newer one with
-`PQC_READY_OPENSSL=/path/to/openssl`. The live tests start their own
-`openssl s_server` on 127.0.0.1. They are skipped if no OpenSSL 3.5+ is
-found, but CI sets `PQC_READY_REQUIRE_LIVE=1` so they can never be skipped
-there. Debian 13 (trixie) ships OpenSSL 3.5.
+The live tests start their own `openssl s_server` and `sshd` on 127.0.0.1.
+They are skipped if OpenSSL 3.5+ or OpenSSH 9.9+ (client and server) is not
+found. CI sets `PQC_READY_REQUIRE_LIVE=1`, so they can never be skipped
+there. Debian 13 (trixie) ships both.
+
+If your tools are elsewhere, point the tests at them:
+
+| Variable | Default |
+|---|---|
+| `PQC_READY_OPENSSL` | `openssl` |
+| `PQC_READY_SSH`, `PQC_READY_SSH_KEYGEN` | `ssh`, `ssh-keygen` |
+| `PQC_READY_SSHD` | `sshd` on PATH, else `/usr/sbin/sshd` |
+| `PQC_READY_SSHD_SESSION`, `PQC_READY_SSHD_AUTH` | unset (sshd's built-in paths) |

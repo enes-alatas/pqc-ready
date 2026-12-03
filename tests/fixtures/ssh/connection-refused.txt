@@ -1,0 +1,6 @@
+debug1: OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL 3.5.9 29 Sep 2026
+debug2: resolve_canonicalize: hostname 127.0.0.1 is address
+debug1: Connecting to 127.0.0.1 [127.0.0.1] port 44507.
+debug2: fd 3 setting O_NONBLOCK
+debug1: connect to address 127.0.0.1 port 44507: Connection refused
+ssh: connect to host 127.0.0.1 port 44507: Connection refused
