@@ -1,0 +1,35 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    # Debian trixie ships OpenSSL 3.5, which speaks the hybrid ML-KEM groups.
+    # Ubuntu 24.04's own OpenSSL (3.0) does not.
+    container: debian:trixie
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install openssl
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates openssl
+          openssl version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync --locked
+      - name: Format
+        run: uv run ruff format --check .
+      - name: Lint
+        run: uv run ruff check .
+      - name: Types
+        run: uv run mypy
+      - name: Tests
+        env:
+          PQC_READY_REQUIRE_LIVE: "1"
+        run: uv run pytest
