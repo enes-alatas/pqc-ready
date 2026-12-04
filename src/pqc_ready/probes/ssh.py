@@ -23,6 +23,8 @@ from typing import Final
 #: Post-quantum hybrid methods named in METHODOLOGY.md §2.2.
 PQ_KEX: Final = (
     "mlkem768x25519-sha256",
+    "mlkem768nistp256-sha256",
+    "mlkem1024nistp384-sha384",
     "sntrup761x25519-sha512",
     "sntrup761x25519-sha512@openssh.com",
 )

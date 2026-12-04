@@ -32,6 +32,17 @@ def _ssh_supports_mldsa() -> bool:
 MLDSA_HOST_KEYS = _ssh_supports_mldsa()
 
 
+def ssh_knows_kex(name: str) -> bool:
+    """True if the local OpenSSH build implements key exchange ``name``."""
+    try:
+        out = subprocess.run(
+            [SSH, "-Q", "kex"], capture_output=True, text=True, timeout=10
+        ).stdout
+    except OSError:
+        return False
+    return name in out.split()
+
+
 def recorded(name: str) -> str:
     return (FIXTURES / "ssh" / f"{name}.txt").read_text()
 
@@ -117,6 +128,15 @@ class TestLiveLocalServer:
         )
         p = ssh.probe_ssh("127.0.0.1", srv.port, ssh=SSH, timeout=10)
         assert p.pq_kex == ["mlkem768x25519-sha256", "sntrup761x25519-sha512"]
+
+    @pytest.mark.skipif(
+        not ssh_knows_kex("mlkem768nistp256-sha256"),
+        reason="local OpenSSH does not implement mlkem768nistp256-sha256 (10.6+)",
+    )
+    def test_mlkem_nistp256_server(self, ssh_server: SshServerFactory) -> None:
+        srv = ssh_server("mlkem768nistp256-sha256,curve25519-sha256")
+        p = ssh.probe_ssh("127.0.0.1", srv.port, ssh=SSH, timeout=10)
+        assert p.pq_kex == ["mlkem768nistp256-sha256"]
 
     def test_classical_server(self, ssh_server: SshServerFactory) -> None:
         srv = ssh_server("curve25519-sha256,ecdh-sha2-nistp256", "ecdsa")
