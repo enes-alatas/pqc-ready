@@ -147,10 +147,10 @@ hybrids listed in [METHODOLOGY §2](METHODOLOGY.md#2-what-we-scan).
 exchange methods we test the scanned endpoints accept today. For TLS, these
 are the three hybrid groups probe T2 offers
 ([METHODOLOGY §2.1](METHODOLOGY.md#21-tls-https-and-other-tls-services)).
-For SSH, they are the methods in the server's list
-([§2.2](METHODOLOGY.md#22-ssh)). It also lists the certificate and SSH host
-key algorithms observed, so a post-quantum signature algorithm would show
-there.
+For SSH, they are the methods listed in [§2.2](METHODOLOGY.md#22-ssh)
+that appear in the server's list. It also lists the certificate and SSH
+host key algorithms observed, so a post-quantum signature algorithm would
+show there.
 *Not covered:* algorithms we do not test, including PQC-only TLS groups
 such as `MLKEM1024`. A server may accept those without the scan seeing it.
 Also not covered: what you will support in future, and when.
