@@ -285,7 +285,9 @@ def _leaf(r: Mapping[str, Any]) -> str | None:
     return f"key type {key} and signature algorithm {c['signature_algorithm']}"
 
 
-def _classical_kex(s: Mapping[str, Any]) -> list[str]:
+def _other_kex(s: Mapping[str, Any]) -> list[str]:
+    """Methods that are not post-quantum methods we test. Not "classical":
+    a name we do not know may still be post-quantum."""
     return [k for k in s["kex"] if k not in s["pq_kex"]]
 
 
@@ -307,8 +309,11 @@ def _q9(scan: Scan) -> list[str]:
         parts = []
         if s["pq_kex"]:
             parts.append("offers post-quantum key exchange " + ", ".join(s["pq_kex"]))
-        if classical := _classical_kex(s):
-            parts.append("offers classical key exchange " + ", ".join(classical))
+        if other := _other_kex(s):
+            parts.append(
+                "offers key exchange methods that are not post-quantum methods "
+                "we test: " + ", ".join(other)
+            )
         if s["host_key_types"]:
             parts.append("host keys " + ", ".join(s["host_key_types"]))
         if parts:
@@ -378,7 +383,10 @@ def _q17(scan: Scan) -> list[str]:
                 + "."
             )
         elif s["completed"]:
-            lines.append(f"SSH {s['endpoint']}: no PQ/T hybrid is offered.")
+            lines.append(
+                f"SSH {s['endpoint']}: none of the PQ/T hybrid methods we test "
+                "is offered."
+            )
     return lines
 
 
@@ -418,9 +426,9 @@ def _q21(scan: Scan) -> list[str]:
 
 def _q24(scan: Scan) -> list[str]:
     lines = [
-        f"TLS {r['endpoint']}: the server already picks a post-quantum hybrid "
-        "when a client offers one, as current browsers do. Nothing has to be "
-        "switched on at the server side."
+        f"TLS {r['endpoint']}: when a client offers a post-quantum hybrid the "
+        "way current browsers do (hybrid listed first, with a key share), the "
+        "server picks it. Nothing has to be switched on at the server side."
         for r in scan["tls"]
         if r["grade"] == "Ready"
     ]

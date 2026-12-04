@@ -152,7 +152,8 @@ def test_ssh_endpoint() -> None:
     a = answers(scan(ssh_entries=[entry]))
     assert a["Q9"]["answer"] == [
         "SSH git.example.test:22: offers post-quantum key exchange "
-        "mlkem768x25519-sha256; offers classical key exchange curve25519-sha256; "
+        "mlkem768x25519-sha256; offers key exchange methods that are not "
+        "post-quantum methods we test: curve25519-sha256; "
         "host keys ssh-ed25519."
     ]
     assert a["Q14"]["answer"] == [
@@ -187,3 +188,24 @@ def test_hostile_ssh_names_are_escaped_in_answers(field: str) -> None:
     section = md[md.index("## Questionnaire") :]
     for raw in ("<h3>", "`x`", "[link](", "\n# "):
         assert re.search(r"(?<!\\)" + re.escape(raw), section) is None, raw
+
+
+def test_unknown_ssh_methods_are_not_called_classical() -> None:
+    entry = ssh("Classical only", kex=["mlkem999example-sha256", "curve25519-sha256"])
+    a = answers(scan(ssh_entries=[entry]))
+    assert "classical" not in a["Q9"]["answer"][0]
+    assert (
+        "not post-quantum methods we test: mlkem999example-sha256"
+        in (a["Q9"]["answer"][0])
+    )
+    assert a["Q17"]["answer"] == [
+        "SSH git.example.test:22: none of the PQ/T hybrid methods we test is offered."
+    ]
+
+
+def test_q24_is_limited_to_the_browser_like_offer() -> None:
+    entry = tls("Ready", t1_preferred=handshake("X25519MLKEM768"))
+    [line, _] = answers(scan([entry]))["Q24"]["answer"]
+    assert "the way current browsers do (hybrid listed first, with a key share)" in (
+        line
+    )
