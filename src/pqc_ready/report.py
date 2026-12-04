@@ -16,11 +16,17 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from pqc_ready import questionnaire
+
 METHODOLOGY_URL = (
     "https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md"
 )
 
 _TLS_ANCHOR = "#21-tls-https-and-other-tls-services"
+
+_QUESTIONNAIRE_URL = (
+    "https://github.com/enes-alatas/pqc-ready/blob/main/docs/QUESTIONNAIRE.md"
+)
 
 #: Where every product-specific statement below comes from.
 SOURCES: Sequence[tuple[str, str]] = (
@@ -176,6 +182,7 @@ def render(scan: Mapping[str, Any]) -> str:
         out += _tls_finding(r)
     for s in scan["ssh"]:
         out += _ssh_finding(s)
+    out += _questionnaire(scan)
     out += [
         "## What this report does not cover",
         "",
@@ -190,6 +197,40 @@ def render(scan: Mapping[str, Any]) -> str:
     ]
     out += [f"- {title}: {url}" for title, url in SOURCES]
     return "\n".join(out) + "\n"
+
+
+def _questionnaire(scan: Mapping[str, Any]) -> list[str]:
+    """Draft answers to the vendor questions (docs/QUESTIONNAIRE.md)."""
+    entries = questionnaire.build(scan)
+    out = [
+        "## Questionnaire: suggested answers",
+        "",
+        "Draft answers to the questions in "
+        f"[*Post-quantum questions to ask your vendors*]({questionnaire.SOURCE_URL}) "
+        "(ASD's ACSC with CISA and NSA). They state only what this scan observed "
+        "on the endpoints above, at the time above. Review them before you send "
+        "them. Questions a scan cannot answer are listed after the drafts, with "
+        "no suggested wording. "
+        f"[How we chose what to answer]({_QUESTIONNAIRE_URL}).",
+        "",
+    ]
+    for e in entries:
+        if e["coverage"] != "partly":
+            continue
+        out += [f"### {e['id']}. {e['question']}", ""]
+        out += [f"- {_text(line)}" for line in e["answer"]]
+        out += ["", f"*Not covered by this scan:* {e['not_covered']}", ""]
+    out += [
+        "### Not covered by this scan",
+        "",
+        "Answer these from your own records.",
+        "",
+    ]
+    out += [
+        f"- {e['id']}. {e['question']}" for e in entries if e["coverage"] != "partly"
+    ]
+    out += ["", f"*{questionnaire.SOURCE}*", ""]
+    return out
 
 
 def _finding(
