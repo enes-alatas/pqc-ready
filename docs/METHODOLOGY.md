@@ -193,9 +193,11 @@ Each endpoint gets exactly one grade.
 **What "Ready" means, and what it does not.** "Ready" means that traffic to
 this endpoint is protected against "harvest now, decrypt later", **if** the
 client also supports post-quantum key exchange. It does **not** mean the
-endpoint is fully post-quantum. Authentication (certificates and host keys)
-is still classical, as it is almost everywhere today. The report says this
-next to every "Ready" grade.
+endpoint is fully post-quantum. The grade says nothing about
+authentication (certificates and host keys). That is reported separately,
+as observed ([§2.2](#22-ssh), [§2.3](#23-certificates)), and today it is
+classical almost everywhere. The report says this next to every "Ready"
+grade.
 
 For TLS, the report also lists every post-quantum group that T2 found the
 server accepts. It notes when the higher-strength hybrid `SecP384r1MLKEM1024`
