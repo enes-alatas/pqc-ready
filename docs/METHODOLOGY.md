@@ -153,8 +153,16 @@ name the algorithm, so a reader who needs "NIST-standardized only" can tell
 the two apart.
 
 We also record the server's **host key** types (for example `ssh-ed25519`
-or `rsa-sha2-512`). These are classical signatures, reported as
-information.
+or `rsa-sha2-512`). Almost all are classical signatures. OpenSSH 10.4
+added a post-quantum hybrid host key, ML-DSA-44 with Ed25519, named
+`ssh-mldsa44-ed25519@openssh.com` (certificate form
+`ssh-mldsa44-ed25519-cert-v01@openssh.com`). OpenSSH 10.6 renamed it to
+`ssh-mldsa44-ed25519` (certificate form `ssh-mldsa44-ed25519-cert`)
+([10.4 source](https://github.com/openssh/openssh-portable/blob/V_10_4_P1/ssh-mldsa-eddsa.c),
+[10.6 source](https://github.com/openssh/openssh-portable/blob/V_10_6_P1/ssh-mldsa-eddsa.c)).
+We flag these as post-quantum when the server offers them, the same way
+§2.3 flags ML-DSA certificates. Host keys are reported as information and
+do not change the grade.
 
 ### 2.3 Certificates
 
@@ -193,11 +201,11 @@ Each endpoint gets exactly one grade.
 **What "Ready" means, and what it does not.** "Ready" means that traffic to
 this endpoint is protected against "harvest now, decrypt later", **if** the
 client also supports post-quantum key exchange. It does **not** mean the
-endpoint is fully post-quantum. The grade says nothing about
-authentication (certificates and host keys). That is reported separately,
-as observed ([§2.2](#22-ssh), [§2.3](#23-certificates)), and today it is
-classical almost everywhere. The report says this next to every "Ready"
-grade.
+endpoint is fully post-quantum: the grade says nothing about
+authentication (certificates and host keys). The report says this next
+to every "Ready" grade. Authentication is reported separately, as
+observed ([§2.2](#22-ssh), [§2.3](#23-certificates)); today it is
+classical almost everywhere.
 
 For TLS, the report also lists every post-quantum group that T2 found the
 server accepts. It notes when the higher-strength hybrid `SecP384r1MLKEM1024`
