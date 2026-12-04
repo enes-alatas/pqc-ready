@@ -189,7 +189,7 @@ Each endpoint gets exactly one grade.
 | **Ready** | T1 negotiates a hybrid ML-KEM group. A modern client gets post-quantum key exchange by default. | The server offers `mlkem768x25519-sha256` or an `sntrup761x25519` method. |
 | **Hybrid partial** | T1 picks a classical group, but T2 shows the server accepts a hybrid ML-KEM group. The server can do it but does not prefer it, so most clients still get classical key exchange. | *(Does not apply. In SSH the client chooses, so "offered" already means a modern client uses it.)* |
 | **Classical only** | No probe negotiates a post-quantum group, including TLS 1.2-only servers. | No post-quantum method is offered. |
-| **Could not test** | The endpoint did not answer, or the handshake failed for a reason that is not about key exchange. We never guess a grade. | Same. |
+| **Could not test** | The endpoint did not answer, or the handshake failed for a reason that is not about key exchange. This includes T1 failing while T2 succeeds: the server accepts a hybrid ML-KEM group, but we could not see what a normal client gets, so the report shows both results instead of a grade. We never guess a grade. | Same. |
 
 **What "Ready" means, and what it does not.** "Ready" means that traffic to
 this endpoint is protected against "harvest now, decrypt later", **if** the
