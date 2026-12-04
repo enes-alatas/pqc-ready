@@ -5,8 +5,8 @@ ADR for it instead (`docs/adr/`).*
 
 ## Workflow
 
-- **PR-only.** Every change lands through a PR with CI green and a human
-  approval. The loop never merges its own work.
+- **PR-only.** Every change lands through a PR with CI green and the
+  maintainer's approval. Only the maintainer merges.
 - **Rebase and merge only.** Commits land verbatim, with no squash or merge
   commits.
 - **Atomic commits.** Each commit is one logical change, is a valid
@@ -27,8 +27,6 @@ ADR for it instead (`docs/adr/`).*
   label. A feature lists its acceptance scenarios as
   `WHEN <situation> THEN <what is seen>`.
 - **One PR, one issue.**
-- **gh bodies** (issues, PRs, comments) written by the loop name people
-  without an `@` and end with a signature: `— Quanty · Builder`.
 - **Decisions** that constrain future work get an ADR in `docs/adr/`
   (`proposed`, then `accepted`, later possibly `superseded by ADR-XXXX`).
 
