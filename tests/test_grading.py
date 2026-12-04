@@ -141,6 +141,12 @@ def test_basis_never_prints_an_unknown_as_a_value(p: TlsProbe) -> None:
     assert "None" not in grade_tls(p).basis
 
 
+def test_t1_group_unread_basis_reads_as_one_sentence() -> None:
+    basis = grade_tls(probe(ok(None), ("X25519MLKEM768",))).basis
+    assert basis.count(" but ") == 1
+    assert "without reporting the key exchange group" in basis
+
+
 def test_t2_failure_basis_names_group_and_reason() -> None:
     basis = grade_tls(probe(ok("X25519"), t2_failure=failed("timed out"))).basis
     assert "X25519MLKEM768 (timed out)" in basis
