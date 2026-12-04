@@ -33,6 +33,21 @@ procurement teams. You can think of it as "SSL Labs for post-quantum".
   ([docs/METHODOLOGY.md](docs/METHODOLOGY.md), coming next). It also says
   which ones we can't run from the outside.
 
+## Usage
+
+You need OpenSSL 3.5+ and, for SSH, OpenSSH 9.9+ (Debian 13 ships both).
+
+```sh
+uv run pqc-ready scan www.example.com api.example.com:8443
+uv run pqc-ready scan --ssh git.example.com          # only hosts you run
+uv run pqc-ready scan --json www.example.com > scan.json
+```
+
+Each endpoint gets one grade (Ready, Hybrid partial, Classical only, or
+Could not test) and a sentence that says which observation it came from.
+TLS endpoints also list the certificate chain, with flags for weak or
+post-quantum keys and signatures.
+
 ## Roadmap
 
 1. Methodology: what is checked, how it is graded, and what is out of scope
