@@ -17,7 +17,8 @@ procurement teams. You can think of it as "SSL Labs for post-quantum".
 - Grade each endpoint and explain each finding in plain language, along with
   the fix.
 - Show a visual report on the website, with suggested answers to common
-  "are you PQ-ready?" questionnaire questions, and downloads in Markdown
+  "are you PQ-ready?" questionnaire questions
+  ([docs/QUESTIONNAIRE.md](docs/QUESTIONNAIRE.md)), and downloads in Markdown
   (for people and their agents) and JSON.
 
 ## Principles
