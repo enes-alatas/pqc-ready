@@ -1,6 +1,7 @@
 # pqc-ready
 
-**Status: pre-alpha. Nothing to run yet.** This repo is being set up in the open.
+**Status: pre-alpha.** The CLI scanner works (see [Usage](#usage)). The web
+UI is not built yet.
 
 pqc-ready checks how ready a vendor's public endpoints are for post-quantum
 cryptography, then writes a report that the vendor can hand to customers and
@@ -30,7 +31,7 @@ procurement teams. You can think of it as "SSL Labs for post-quantum".
   made with OpenSSL 3.5+ or OpenSSH. If we could not observe something, the
   report says so.
 - **Say what we don't check.** The methodology says which checks we run
-  ([docs/METHODOLOGY.md](docs/METHODOLOGY.md), coming next). It also says
+  ([docs/METHODOLOGY.md](docs/METHODOLOGY.md)). It also says
   which ones we can't run from the outside.
 
 ## Usage
@@ -51,9 +52,9 @@ post-quantum keys and signatures.
 
 ## Roadmap
 
-1. Methodology: what is checked, how it is graded, and what is out of scope
-2. CLI scanner (TLS, SSH, certificate probes) with tests for each probe
-3. Report: Markdown and JSON, questionnaire answers
+1. Done: methodology (what is checked, how it is graded, what is out of scope)
+2. Done: CLI scanner (TLS, SSH, certificate probes) with tests for each probe
+3. Report: Markdown and JSON (done), questionnaire answers (next)
 4. Web UI: TLS and certificate scan, a visual report, Markdown and JSON
    downloads. A printable PDF only if users ask for it.
 
