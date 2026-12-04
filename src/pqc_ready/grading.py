@@ -8,6 +8,7 @@ never a best guess.
 from dataclasses import dataclass
 from enum import StrEnum
 
+from pqc_ready.probes.ssh import SshProbe
 from pqc_ready.probes.tls import PQ_GROUPS, Handshake, TlsProbe
 
 
@@ -105,5 +106,35 @@ def grade_tls(probe: TlsProbe) -> Graded:
         basis=(
             f"The server completed {_describe(spoke)}, and refused every "
             "hybrid ML-KEM group in T2."
+        ),
+    )
+
+
+def grade_ssh(probe: SshProbe) -> Graded:
+    """Grade one SSH endpoint from the server's KEXINIT list.
+
+    In SSH the client chooses from the server's list, so "offered" already
+    means a modern client uses it. "Hybrid partial" does not apply (§3).
+    """
+    if not probe.completed:
+        return Graded(
+            grade=Grade.COULD_NOT_TEST,
+            basis=f"The server's key exchange list was not seen ({probe.error}).",
+        )
+    if not probe.kex:
+        return Graded(
+            grade=Grade.COULD_NOT_TEST,
+            basis="The server's key exchange list named no method.",
+        )
+    if pq := probe.pq_kex:
+        return Graded(
+            grade=Grade.READY,
+            basis=f"The server offers {', '.join(pq)}.",
+        )
+    return Graded(
+        grade=Grade.CLASSICAL_ONLY,
+        basis=(
+            "The server offers no post-quantum key exchange method, only "
+            f"{', '.join(probe.kex)}."
         ),
     )

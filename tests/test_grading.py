@@ -1,11 +1,19 @@
-"""Tests for TLS grading: every rule in METHODOLOGY.md §3, plus the gaps."""
+"""Tests for grading: every rule in METHODOLOGY.md §3, plus the gaps."""
 
 from pathlib import Path
 
 import pytest
-from conftest import OPENSSL, ServerFactory, needs_openssl
+from conftest import (
+    OPENSSL,
+    SSH,
+    ServerFactory,
+    SshServerFactory,
+    needs_openssh,
+    needs_openssl,
+)
 
-from pqc_ready.grading import Grade, grade_tls
+from pqc_ready.grading import Grade, grade_ssh, grade_tls
+from pqc_ready.probes.ssh import SshProbe, probe_ssh
 from pqc_ready.probes.tls import PQ_GROUPS, Handshake, TlsProbe, probe_tls
 
 
@@ -188,6 +196,70 @@ def live(port: int) -> TlsProbe:
     return probe_tls(
         "127.0.0.1", port, servername="localhost", openssl=OPENSSL, timeout=10
     )
+
+
+# --- SSH --------------------------------------------------------------------
+
+
+def ssh_seen(*kex: str) -> SshProbe:
+    return SshProbe(host="example.test", port=22, completed=True, kex=kex)
+
+
+@pytest.mark.parametrize(
+    ("p", "expected"),
+    [
+        pytest.param(
+            ssh_seen("mlkem768x25519-sha256", "curve25519-sha256"),
+            Grade.READY,
+            id="mlkem",
+        ),
+        pytest.param(
+            ssh_seen("curve25519-sha256", "sntrup761x25519-sha512@openssh.com"),
+            Grade.READY,
+            id="sntrup-not-first",
+        ),
+        pytest.param(
+            ssh_seen("curve25519-sha256", "ecdh-sha2-nistp256"),
+            Grade.CLASSICAL_ONLY,
+            id="classical",
+        ),
+        pytest.param(ssh_seen(), Grade.COULD_NOT_TEST, id="empty-list"),
+        pytest.param(
+            SshProbe(host="example.test", port=22, completed=False, error="timed out"),
+            Grade.COULD_NOT_TEST,
+            id="kexinit-not-seen",
+        ),
+    ],
+)
+def test_grade_ssh(p: SshProbe, expected: Grade) -> None:
+    assert grade_ssh(p).grade is expected
+
+
+def test_ssh_basis_names_methods_and_errors() -> None:
+    assert (
+        "sntrup761x25519-sha512"
+        in grade_ssh(ssh_seen("sntrup761x25519-sha512", "curve25519-sha256")).basis
+    )
+    assert "curve25519-sha256" in grade_ssh(ssh_seen("curve25519-sha256")).basis
+    not_seen = SshProbe(
+        host="example.test", port=22, completed=False, error="connection refused"
+    )
+    assert "connection refused" in grade_ssh(not_seen).basis
+
+
+@needs_openssh
+class TestLiveSsh:
+    def test_mlkem_sshd_is_ready(self, ssh_server: SshServerFactory) -> None:
+        srv = ssh_server("mlkem768x25519-sha256,curve25519-sha256")
+        p = probe_ssh("127.0.0.1", srv.port, ssh=SSH, timeout=10)
+        assert grade_ssh(p).grade is Grade.READY
+
+    def test_classical_sshd_is_classical_only(
+        self, ssh_server: SshServerFactory
+    ) -> None:
+        srv = ssh_server("curve25519-sha256")
+        p = probe_ssh("127.0.0.1", srv.port, ssh=SSH, timeout=10)
+        assert grade_ssh(p).grade is Grade.CLASSICAL_ONLY
 
 
 def test_grade_labels_match_the_methodology() -> None:
