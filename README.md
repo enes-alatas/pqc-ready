@@ -55,7 +55,7 @@ post-quantum keys and signatures.
 
 1. Done: methodology (what is checked, how it is graded, what is out of scope)
 2. Done: CLI scanner (TLS, SSH, certificate probes) with tests for each probe
-3. Report: Markdown and JSON (done), questionnaire answers (next)
+3. Done: report in Markdown and JSON, with suggested questionnaire answers
 4. Web UI: TLS and certificate scan, a visual report, Markdown and JSON
    downloads. A printable PDF only if users ask for it.
 

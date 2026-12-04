@@ -1,7 +1,8 @@
 # Questionnaire answers: what a scan can and cannot say
 
-> **Status: proposed.** The maintainer needs to sign this off before any
-> code produces answers from it.
+> **Status: accepted** by the maintainer (merged in #49). The report's
+> suggested answers (`pqc_ready.questionnaire`) follow this document; a test
+> checks that the question texts and coverage match it.
 
 Customers and procurement teams ask vendors "are you post-quantum ready?".
 This document maps one public list of those questions to what a pqc-ready
