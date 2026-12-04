@@ -12,7 +12,7 @@ import subprocess
 from dataclasses import dataclass, field
 from typing import Final
 
-#: Hybrid ML-KEM groups (draft-ietf-tls-ecdhe-mlkem), probed one by one in T2.
+#: Hybrid ML-KEM groups (RFC 10024), probed one by one in T2.
 PQ_GROUPS: Final = ("X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024")
 
 #: T1: the shape a current browser offers. A key share is sent for the
