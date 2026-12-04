@@ -188,6 +188,8 @@ def write_text(
         out.write(f"\nSSH {s.target}  {s.graded.grade}\n  {s.graded.basis}\n")
         if s.probe.host_key_types:
             out.write(f"  Host key types: {', '.join(s.probe.host_key_types)}\n")
+        if pq_keys := s.probe.pq_host_key_types:
+            out.write(f"  Post-quantum host key types: {', '.join(pq_keys)}\n")
         for note in notes(s.graded):
             out.write(f"  Note: {note}\n")
 
@@ -251,6 +253,7 @@ def to_json(
                 "kex": list(s.probe.kex),
                 "pq_kex": s.probe.pq_kex,
                 "host_key_types": list(s.probe.host_key_types),
+                "pq_host_key_types": s.probe.pq_host_key_types,
                 "software": s.probe.software,
                 "error": s.probe.error,
             }

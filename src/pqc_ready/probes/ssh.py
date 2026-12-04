@@ -27,6 +27,16 @@ PQ_KEX: Final = (
     "sntrup761x25519-sha512@openssh.com",
 )
 
+#: Post-quantum hybrid host key types (METHODOLOGY.md §2.2), exactly as
+#: OpenSSH names them in ssh-mldsa-eddsa.c: the vendor names of OpenSSH
+#: 10.4 and 10.5, and the IANA names that replaced them in 10.6.
+PQ_HOST_KEYS: Final = (
+    "ssh-mldsa44-ed25519",
+    "ssh-mldsa44-ed25519-cert",
+    "ssh-mldsa44-ed25519@openssh.com",
+    "ssh-mldsa44-ed25519-cert-v01@openssh.com",
+)
+
 #: Names in a KEXINIT list that are protocol signals, not key exchange
 #: methods (RFC 8308 ext-info, and the "strict KEX" Terrapin countermeasure).
 PSEUDO_KEX: Final = frozenset({"ext-info-s", "kex-strict-s-v00@openssh.com"})
@@ -61,7 +71,7 @@ class SshProbe:
     kex: tuple[str, ...] = ()
     """The server's key exchange methods, in its order, pseudo-names removed."""
     host_key_types: tuple[str, ...] = ()
-    """The server's host key algorithms (classical signatures today)."""
+    """The server's host key algorithms, in its order."""
     software: str | None = None
     """The server's version banner. Shown as information, never graded."""
     error: str | None = None
@@ -72,6 +82,11 @@ class SshProbe:
     def pq_kex(self) -> list[str]:
         """Post-quantum methods the server offers, in its order."""
         return [k for k in self.kex if k in PQ_KEX]
+
+    @property
+    def pq_host_key_types(self) -> list[str]:
+        """Post-quantum host key types the server offers, in its order."""
+        return [k for k in self.host_key_types if k in PQ_HOST_KEYS]
 
 
 def parse_ssh_debug(output: str, host: str, port: int) -> SshProbe:

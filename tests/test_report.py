@@ -49,6 +49,7 @@ def ssh(grade: str, **extra: Any) -> dict[str, Any]:
         "kex": [],
         "pq_kex": [],
         "host_key_types": ["ssh-ed25519"],
+        "pq_host_key_types": [],
         "software": None,
         "error": None,
     }
@@ -233,3 +234,17 @@ def test_ssh_fix_warns_about_old_sshd() -> None:
     md = report.render(scan(ssh_entries=[ssh("Classical only")]))
     assert "OpenSSH 9.9 or later" in md
     assert "`sshd -t`" in md
+
+
+def test_pq_host_keys_are_listed_as_information() -> None:
+    entry = ssh(
+        "Ready",
+        host_key_types=["ssh-mldsa44-ed25519", "ssh-ed25519"],
+        pq_host_key_types=["ssh-mldsa44-ed25519"],
+    )
+    md = report.render(scan(ssh_entries=[entry]))
+    assert "Post-quantum host key types (information; no effect on the grade): " in md
+    assert "ssh-mldsa44-ed25519." in md
+    assert "Post-quantum host key" not in report.render(
+        scan(ssh_entries=[ssh("Ready", pq_host_key_types=[])])
+    )
