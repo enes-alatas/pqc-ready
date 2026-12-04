@@ -21,8 +21,11 @@ procurement teams. You can think of it as "SSL Labs for post-quantum".
 
 ## Principles
 
-- **Only domains you own.** A scan runs only after you prove ownership of the
-  domain with a DNS TXT record. We never scan third parties.
+- **Only what a browser sees.** TLS and certificate checks work on any
+  public domain, because they observe only what every visitor sees. SSH is
+  scanned only by the CLI, on hosts you run or are authorised to test. Reports say that
+  domain ownership was not verified
+  ([METHODOLOGY §5](docs/METHODOLOGY.md#5-who-we-scan)).
 - **Real probes, no guessing.** Every result comes from an actual handshake
   made with OpenSSL 3.5+ or OpenSSH. If we could not observe something, the
   report says so.
@@ -35,7 +38,7 @@ procurement teams. You can think of it as "SSL Labs for post-quantum".
 1. Methodology: what is checked, how it is graded, and what is out of scope
 2. CLI scanner (TLS, SSH, certificate probes) with tests for each probe
 3. Report: PDF evidence pack, questionnaire answers, Markdown
-4. Web UI with DNS TXT ownership verification
+4. Web UI: TLS and certificate scan, with PDF and Markdown downloads
 
 ## Contributing and security
 

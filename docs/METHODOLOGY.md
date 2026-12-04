@@ -95,9 +95,8 @@ and signatures as information.
 ## 2. What we scan
 
 An **endpoint** is one host name plus one port, for example
-`www.example.com:443` or `git.example.com:22`. We scan only endpoints on
-domains whose owner has proved control with a DNS TXT record
-([§5](#5-who-we-scan)).
+`www.example.com:443` or `git.example.com:22`. Who can scan what is in
+[§5](#5-who-we-scan).
 
 ### 2.1 TLS (HTTPS and other TLS services)
 
@@ -255,12 +254,28 @@ We want this list to be as visible as the grades. A clean report does
 
 ## 5. Who we scan
 
-- We scan a domain only after its owner adds a DNS TXT record that we ask
-  for, and we have read it back. We never scan third parties.
+- **TLS and certificates: any public domain.** We connect the way a
+  browser does and see only what every visitor's browser sees, so no proof
+  of ownership is asked for. This holds for the web app and the CLI.
+- **"Public" means reachable from the internet.** The web app scans a
+  host only if every address its name resolves to is globally routable.
+  It checks the addresses it resolved and connects to those same
+  addresses. It refuses loopback (`127.0.0.0/8`, `::1`), private
+  (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`),
+  link-local (`169.254.0.0/16`, `fe80::/10`, which includes cloud metadata
+  addresses), shared (`100.64.0.0/10`) and other special-purpose ranges
+  (the [IANA special-purpose registries](https://www.iana.org/assignments/iana-ipv4-special-registry/)).
+  The CLI runs on your own machine and network, so it has no such limit.
+- **SSH: only from the CLI, which you run yourself.** The hosted web app
+  never connects to SSH. Connecting to an SSH port is more visible to its
+  operator than an HTTPS visit, so use the CLI's SSH scan only on hosts you
+  run or are authorised to test.
 - We connect a few times per endpoint, as a normal client would. We do not
   fuzz, brute-force, or try to log in.
-- Every report states the tool versions (OpenSSL, OpenSSH, pqc-ready), the
-  time of the scan, and the vantage point it ran from.
+- Every report states that **domain ownership was not verified**, along
+  with the time of the scan, the vantage point it ran from, and the tool
+  versions (OpenSSL, OpenSSH, pqc-ready). A report is a snapshot of what
+  was observed then, not a certification.
 
 ---
 

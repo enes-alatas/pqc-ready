@@ -233,8 +233,8 @@ def probe_tls(
 ) -> TlsProbe:
     """Run T1, T2 and T3 against ``host:port``.
 
-    The caller is responsible for having verified that the owner of
-    ``host`` authorised the scan (METHODOLOGY.md §5).
+    Any public domain may be scanned: these are the handshakes a browser
+    makes (METHODOLOGY.md §5).
     """
     version = require_openssl(openssl)
 

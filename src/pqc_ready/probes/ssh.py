@@ -158,8 +158,8 @@ def probe_ssh(
 ) -> SshProbe:
     """Read the KEXINIT proposal of the SSH server at ``host:port``.
 
-    The caller is responsible for having verified that the owner of
-    ``host`` authorised the scan (METHODOLOGY.md §5).
+    Only the CLI calls this, for hosts its user runs or is authorised to
+    test. The hosted web app never scans SSH (METHODOLOGY.md §5).
     """
     require_openssh(ssh)
     cmd = [
