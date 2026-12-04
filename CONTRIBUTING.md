@@ -22,7 +22,8 @@ characters, then `…`.
 
 ## Pull requests
 
-You're welcome to open one. Please link an issue. The house rules are in
+You're welcome to open one. Link the issue that explains why; open one
+first if there is none. The house rules are in
 [docs/CONVENTIONS.md](docs/CONVENTIONS.md): Conventional Commits, atomic
 commits, and rebase-merge.
 

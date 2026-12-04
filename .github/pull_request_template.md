@@ -1,6 +1,7 @@
 ## Issue
 
-<!-- `Closes #<id>`, or `Part of #<id>`. If there is no issue, say why. -->
+<!-- `Closes #<id>`, or `Part of #<id>`. Every change needs an issue that
+explains why (docs/CONVENTIONS.md). -->
 
 Closes #
 

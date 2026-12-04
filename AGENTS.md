@@ -5,6 +5,7 @@ to it.
 
 - Read `docs/CONVENTIONS.md` before committing. The commit and PR rules are
   enforced in review.
+- Every change needs an issue that explains why, filed before the PR.
 - `docs/METHODOLOGY.md` is the contract for what the scanner checks. Code
   that disagrees with it is a bug. A change to it needs the maintainer's
   sign-off.

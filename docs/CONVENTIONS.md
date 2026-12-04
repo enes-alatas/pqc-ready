@@ -26,7 +26,10 @@ ADR for it instead (`docs/adr/`).*
 - **Issues** are filed through a form, and each carries exactly one type
   label. A feature lists its acceptance scenarios as
   `WHEN <situation> THEN <what is seen>`.
-- **One PR, one issue.**
+- **Every change starts with an issue that explains why.** The issue holds
+  the rationale: what is wrong or missing, and why it matters. No issue, no
+  PR, however small the change. The PR body links it: `Closes #n`, or
+  `Part of #n` when the issue needs more than one PR.
 - **Decisions** that constrain future work get an ADR in `docs/adr/`
   (`proposed`, then `accepted`, later possibly `superseded by ADR-XXXX`).
 
