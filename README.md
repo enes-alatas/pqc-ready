@@ -41,6 +41,7 @@ You need OpenSSL 3.5+ and, for SSH, OpenSSH 9.9+ (Debian 13 ships both).
 uv run pqc-ready scan www.example.com api.example.com:8443
 uv run pqc-ready scan --ssh git.example.com          # only hosts you run
 uv run pqc-ready scan --json www.example.com > scan.json
+uv run pqc-ready scan --md www.example.com > report.md   # findings with fixes
 ```
 
 Each endpoint gets one grade (Ready, Hybrid partial, Classical only, or

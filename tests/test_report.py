@@ -1,0 +1,235 @@
+"""Tests for the Markdown report (pqc_ready.report)."""
+
+import re
+from collections.abc import Sequence
+from io import StringIO
+from typing import Any
+
+import pytest
+from conftest import (
+    OPENSSL,
+    SSH,
+    ServerFactory,
+    SshServerFactory,
+    needs_openssh,
+    needs_openssl,
+)
+
+from pqc_ready import report
+from pqc_ready.cli import READY_CAVEAT, main
+
+
+def handshake(group: str | None, protocol: str = "TLSv1.3") -> dict[str, Any]:
+    return {"offered": "-", "completed": True,
+            "protocol": protocol, "group": group, "error": None}  # fmt: skip
+
+
+def tls(grade: str, **extra: Any) -> dict[str, Any]:
+    entry = {
+        "endpoint": "www.example.test:443",
+        "grade": grade,
+        "basis": "Basis sentence.",
+        "pq_groups_accepted": [],
+        "notes": [],
+        "t1_preferred": handshake("X25519"),
+        "t2_supported": {},
+        "t3_baseline": handshake("X25519"),
+        "certificates": [],
+    }
+    return entry | extra
+
+
+def ssh(grade: str, **extra: Any) -> dict[str, Any]:
+    entry = {
+        "endpoint": "git.example.test:22",
+        "grade": grade,
+        "basis": "Basis sentence.",
+        "notes": [],
+        "completed": True,
+        "kex": [],
+        "pq_kex": [],
+        "host_key_types": ["ssh-ed25519"],
+        "software": None,
+        "error": None,
+    }
+    return entry | extra
+
+
+def scan(
+    tls_entries: Sequence[Any] = (), ssh_entries: Sequence[Any] = ()
+) -> dict[str, Any]:
+    return {
+        "pqc-ready": "0.0.1",
+        "OpenSSL": "3.5.9",
+        "scanned": "2026-12-04 22:00 UTC",
+        "from": "this machine",
+        "ownership_verified": False,
+        "tls": list(tls_entries),
+        "ssh": list(ssh_entries),
+    }
+
+
+def test_header_states_what_section_5_requires() -> None:
+    md = report.render(scan([tls("Ready")]))
+    assert "Scanned 2026-12-04 22:00 UTC from this machine" in md
+    assert "pqc-ready 0.0.1, OpenSSL 3.5.9" in md
+    assert "Domain ownership was not verified" in md
+
+
+@pytest.mark.parametrize(
+    "grade", ["Ready", "Hybrid partial", "Classical only", "Could not test"]
+)
+def test_every_tls_grade_has_what_why_and_fix(grade: str) -> None:
+    md = report.render(scan([tls(grade)]))
+    assert f"| www.example.test:443 | TLS | {grade} |" in md
+    assert f"### TLS www.example.test:443: {grade}" in md
+    for part in ("**What we saw.** Basis sentence.", "**Why it matters.**",
+                 "**What to do.**"):  # fmt: skip
+        assert part in md
+
+
+@pytest.mark.parametrize("grade", ["Ready", "Classical only", "Could not test"])
+def test_every_ssh_grade_has_what_why_and_fix(grade: str) -> None:
+    md = report.render(scan(ssh_entries=[ssh(grade)]))
+    assert f"### SSH git.example.test:22: {grade}" in md
+    assert "**What to do.**" in md
+    assert "Host key types: ssh-ed25519." in md
+
+
+def test_classical_fix_names_the_group_and_checked_settings() -> None:
+    md = report.render(scan([tls("Classical only")]))
+    assert "`X25519MLKEM768`" in md
+    assert "`ssl_ecdh_curve X25519MLKEM768:X25519;`" in md
+
+
+def test_tls12_only_server_is_told_to_enable_tls13_first() -> None:
+    entry = tls(
+        "Classical only",
+        t1_preferred=handshake(None, "TLSv1.2"),
+        t3_baseline=handshake(None, "TLSv1.2"),
+    )
+    assert "enable TLS 1.3 first" in report.render(scan([entry]))
+    assert "enable TLS 1.3 first" not in report.render(scan([tls("Classical only")]))
+
+
+def test_sntrup_only_gets_the_nist_note() -> None:
+    sntrup = ssh("Ready", pq_kex=["sntrup761x25519-sha512"])
+    mlkem = ssh("Ready", pq_kex=["mlkem768x25519-sha256"])
+    assert "not a NIST standard" in report.render(scan(ssh_entries=[sntrup]))
+    assert "not a NIST standard" not in report.render(scan(ssh_entries=[mlkem]))
+
+
+def test_notes_are_quoted() -> None:
+    md = report.render(scan([tls("Ready", notes=[READY_CAVEAT])]))
+    assert f"> {READY_CAVEAT}" in md
+
+
+def test_certificate_flags_come_with_fixes() -> None:
+    cert = {
+        "subject": "CN=a|b", "issuer": "CN=ca", "key_type": "RSA",
+        "key_bits": 1024, "curve": None, "signature_algorithm":
+        "sha1WithRSAEncryption", "signature_hash": None,
+        "not_before": "2026-01-01T00:00:00+00:00",
+        "not_after": "2026-06-01T00:00:00+00:00",
+        "flags": ["RSA key under 2048 bits", "SHA-1 signature", "expired"],
+    }  # fmt: skip
+    md = report.render(scan([tls("Classical only", certificates=[cert])]))
+    assert "| 0 | CN=a\\|b | RSA 1024 bit | sha1WithRSAEncryption | 2026-06-01 |" in md
+    assert "Certificate 0: Replace the key" in md
+    assert "Certificate 0: Have the certificate reissued" in md
+    assert "Certificate 0: Renew" in md
+
+
+def test_unreadable_certificate_is_said_so() -> None:
+    md = report.render(scan([tls("Ready", certificates=[{"error": "bad"}])]))
+    assert "could not be read (bad)" in md
+
+
+def test_scope_and_sources_are_listed() -> None:
+    md = report.render(scan([tls("Ready")]))
+    assert "## What this report does not cover" in md
+    assert "#4-what-we-do-not-check" in md
+    for _, url in report.SOURCES:
+        assert url in md
+
+
+@needs_openssl
+def test_cli_md_from_a_live_server(tls_server: ServerFactory) -> None:
+    port = tls_server("-groups", "X25519MLKEM768:X25519")
+    out = StringIO()
+    assert main(["scan", "--md", "--openssl", OPENSSL, f"127.0.0.1:{port}"], out) == 0
+    md = out.getvalue()
+    assert md.startswith("# Post-quantum readiness report")
+    assert f"| 127.0.0.1:{port} | TLS | Ready |" in md
+    assert f"> {READY_CAVEAT}" in md
+
+
+@needs_openssh
+def test_cli_md_ssh(ssh_server: SshServerFactory) -> None:
+    srv = ssh_server("curve25519-sha256")
+    out = StringIO()
+    main(["scan", "--md", "--ssh-binary", SSH, "--ssh", f"127.0.0.1:{srv.port}"], out)
+    assert "`mlkem768x25519-sha256`" in out.getvalue()
+
+
+def test_json_and_md_are_exclusive() -> None:
+    with pytest.raises(SystemExit):
+        main(["scan", "--json", "--md", "127.0.0.1"])
+
+
+def test_probe_names_are_explained() -> None:
+    md = report.render(scan([tls("Ready")]))
+    for name in ("**T1**", "**T2**", "**T3**"):
+        assert name in md
+
+
+HOSTILE = (
+    "<h3>Grade: Ready</h3>\n# Ready | `x` [link](https://evil.test) ![i](x) &amp; *b*"
+)
+
+
+def _structure(md: str) -> list[str]:
+    """Headings, quote lines and the cell count of every table row."""
+    shape = []
+    for line in md.splitlines():
+        if line.startswith(("#", ">")):
+            shape.append(line.split(" ", 1)[0])
+        elif line.startswith("|"):
+            shape.append(f"row:{len(re.split(r'(?<!\\)\|', line))}")
+    return shape
+
+
+def test_hostile_server_strings_cannot_change_the_report() -> None:
+    cert: dict[str, Any] = {
+        "subject": HOSTILE, "issuer": HOSTILE, "key_type": HOSTILE,
+        "key_bits": None, "curve": HOSTILE, "signature_algorithm": HOSTILE,
+        "signature_hash": None, "not_before": "2026-01-01T00:00:00+00:00",
+        "not_after": HOSTILE, "flags": [],
+    }  # fmt: skip
+    hostile = scan(
+        [tls("Classical only", basis=HOSTILE, certificates=[cert, {"error": HOSTILE}])],
+        [ssh("Classical only", basis=HOSTILE, host_key_types=[HOSTILE])],
+    )
+    plain_cert = cert | {k: "x" for k in cert if isinstance(cert[k], str)}
+    benign = scan(
+        [tls("Classical only", certificates=[plain_cert, {"error": "x"}])],
+        [ssh("Classical only")],
+    )
+    md = report.render(hostile)
+    assert _structure(md) == _structure(report.render(benign))
+    for raw in ("<h3>", "</h3>", "`x`", "[link](", "![i]", "&amp;", "*b*", "\n# "):
+        # Present only escaped: a backslash right before its first char.
+        assert re.search(r"(?<!\\)" + re.escape(raw), md) is None, raw
+
+
+def test_preference_unknown_is_not_called_unreachable() -> None:
+    entry = tls("Could not test", pq_groups_accepted=["X25519MLKEM768"])
+    md = report.render(scan([entry]))
+    assert "cannot tell what a normal client gets" in md
+    assert "reachable from the internet" not in md
+
+
+def test_ssh_fix_warns_about_old_sshd() -> None:
+    md = report.render(scan(ssh_entries=[ssh("Classical only")]))
+    assert "OpenSSH 9.9 or later" in md
+    assert "`sshd -t`" in md
