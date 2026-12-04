@@ -1,9 +1,10 @@
 # Contributing
 
-pqc-ready is built in the open by its maintainer and AI loops (Quanty,
-Claude Code agents working under the maintainer's GitHub account). Comments
-from a loop are signed `— Quanty · <role>`, for example `— Quanty · Builder`
-or `— Quanty · QA`. A person reviews and merges every change.
+pqc-ready is built in the open by its maintainer and two AI loops, Claude
+Code agents working under the maintainer's GitHub account: Quanty, the
+builder, and Sulley, the QA gate. Each loop signs its comments with its own
+name and role: `— Quanty · Builder` or `— Sulley · QA`. A person reviews
+and merges every change.
 
 ## Reporting a problem
 
