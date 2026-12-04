@@ -120,8 +120,8 @@ Listing these two curves lets such a server answer T1 the way it answers a
 browser. They carry no key share, so a TLS 1.3 server that prefers them has
 to ask for one, which is also what a browser sees.
 
-The hybrid groups are defined in the IETF draft
-[draft-ietf-tls-ecdhe-mlkem](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/)
+The hybrid groups are defined in
+[RFC 10024](https://www.rfc-editor.org/rfc/rfc10024)
 and listed in the
 [IANA TLS Supported Groups registry](https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8).
 They exist only in **TLS 1.3**. A server that only speaks TLS 1.2 cannot
@@ -145,8 +145,8 @@ The post-quantum methods we look for:
 
 | Method | What it is | Source |
 |---|---|---|
-| `mlkem768x25519-sha256` | ML-KEM-768 + X25519 hybrid. It has been OpenSSH's default since 10.0. | [draft-ietf-sshm-mlkem-hybrid-kex](https://datatracker.ietf.org/doc/draft-ietf-sshm-mlkem-hybrid-kex/) |
-| `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | Streamlined NTRU Prime + X25519 hybrid. It was OpenSSH's default from 9.0 to 9.9. | [draft-ietf-sshm-ntruprime-ssh](https://datatracker.ietf.org/doc/draft-ietf-sshm-ntruprime-ssh/) |
+| `mlkem768x25519-sha256` | ML-KEM-768 + X25519 hybrid. It has been OpenSSH's default since 10.0. | [RFC 10042](https://www.rfc-editor.org/rfc/rfc10042) |
+| `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | Streamlined NTRU Prime + X25519 hybrid. It was OpenSSH's default from 9.0 to 9.9. | [RFC 9941](https://www.rfc-editor.org/rfc/rfc9941) |
 
 sntrup761 is **not** a NIST standard. It is a hybrid with X25519, though,
 and no practical attack on it is known. We report it as post-quantum and
@@ -274,10 +274,10 @@ We want this list to be as visible as the grades. A clean report does
 - NSA Cybersecurity Advisory PP-26-4956, *Immediate Actions to Push Toward Post-Quantum* (2 December 2026), https://www.nsa.gov/Press-Room/Press-Releases-Statements/post-quantum-cryptography-2026/ (NSA press release)
 - Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle, *Joint statement on transition to post-quantum cryptography* (December 2026), https://openai.com/index/joint-statement-post-quantum-cryptography/
 - CIRG, *Initial Assessment of Anthropic's Findings on Lattice Cryptography* (30 November 2026), https://cirg.org/statements/1/
-- IETF draft-ietf-tls-ecdhe-mlkem, *Post-quantum hybrid ECDHE-MLKEM Key Agreement for TLSv1.3*, https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/
-- IETF draft-ietf-tls-hybrid-design, *Hybrid key exchange in TLS 1.3*, https://datatracker.ietf.org/doc/draft-ietf-tls-hybrid-design/
-- IETF draft-ietf-sshm-mlkem-hybrid-kex, *PQ/T Hybrid Key Exchange with ML-KEM in SSH*, https://datatracker.ietf.org/doc/draft-ietf-sshm-mlkem-hybrid-kex/
-- IETF draft-ietf-sshm-ntruprime-ssh, *Secure Shell Key Exchange Method Using Hybrid Streamlined NTRU Prime sntrup761 and X25519*, https://datatracker.ietf.org/doc/draft-ietf-sshm-ntruprime-ssh/
+- RFC 10024, *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3* (August 2026), https://www.rfc-editor.org/rfc/rfc10024
+- RFC 9954, *Hybrid Key Exchange in TLS 1.3* (July 2026), https://www.rfc-editor.org/rfc/rfc9954
+- RFC 10042, *Post-Quantum/Traditional Hybrid Key Exchange with the Module-Lattice-Based Key-Encapsulation Mechanism for Use in SSH* (August 2026), https://www.rfc-editor.org/rfc/rfc10042
+- RFC 9941, *Secure Shell (SSH) Key Exchange Method Using Hybrid Streamlined NTRU Prime sntrup761 and X25519 with SHA-512: sntrup761x25519-sha512* (April 2026), https://www.rfc-editor.org/rfc/rfc9941
 - RFC 4253, *The Secure Shell (SSH) Transport Layer Protocol*, https://www.rfc-editor.org/rfc/rfc4253
 - RFC 8422, *Elliptic Curve Cryptography (ECC) Cipher Suites for TLS Versions 1.2 and Earlier*, https://www.rfc-editor.org/rfc/rfc8422
 - RFC 8446, *The Transport Layer Security (TLS) Protocol Version 1.3*, https://www.rfc-editor.org/rfc/rfc8446
