@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, TextIO
 
-from pqc_ready import __version__
+from pqc_ready import __version__, report
 from pqc_ready.grading import Grade, Graded, grade_ssh, grade_tls
 from pqc_ready.probes import cert, ssh, tls
 
@@ -298,7 +298,11 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="HOST[:PORT]",
         help="SSH endpoint, port 22 (repeatable)",
     )
-    scan.add_argument("--json", action="store_true", help="print JSON")
+    fmt = scan.add_mutually_exclusive_group()
+    fmt.add_argument("--json", action="store_true", help="print JSON")
+    fmt.add_argument(
+        "--md", action="store_true", help="print the Markdown report with fixes"
+    )
     scan.add_argument(
         "--timeout", type=_positive, default=15.0, help="seconds per probe"
     )
@@ -346,6 +350,8 @@ def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout) -> int:
     if args.json:
         json.dump(to_json(header, tls_results, ssh_results, started), out, indent=2)
         out.write("\n")
+    elif args.md:
+        out.write(report.render(to_json(header, tls_results, ssh_results, started)))
     else:
         write_text(out, header, tls_results, ssh_results, started)
     return 0

@@ -1,0 +1,307 @@
+"""Markdown report (METHODOLOGY.md §3 "Every finding comes with a fix").
+
+Every string that a scanned server or a tool controls (method names, host
+key types, certificate fields, error text, and the basis sentences that
+quote them) is escaped before it goes into the Markdown, so a hostile
+server cannot add headings, links, HTML or table cells to its own report.
+
+Built from the scan's JSON (``pqc_ready.cli.to_json``), so the CLI and the
+web app produce the same report from the same data. Each finding says what
+we saw, why it matters, and what to do. Product settings are named only
+where we checked them against the product's own source or documentation;
+those sources are listed at the end of the report.
+"""
+
+import re
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+METHODOLOGY_URL = (
+    "https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md"
+)
+
+_TLS_ANCHOR = "#21-tls-https-and-other-tls-services"
+
+#: Where every product-specific statement below comes from.
+SOURCES: Sequence[tuple[str, str]] = (
+    (
+        "OpenSSL 3.5 changes: default TLS groups start with X25519MLKEM768",
+        "https://github.com/openssl/openssl/blob/openssl-3.5/CHANGES.md",
+    ),
+    (
+        "nginx: ssl_ecdh_curve is passed to OpenSSL's group list",
+        "https://github.com/nginx/nginx/blob/master/src/event/ngx_event_openssl.c",
+    ),
+    (
+        "OpenSSH: default key exchange list starts with mlkem768x25519-sha256",
+        "https://github.com/openssh/openssh-portable/blob/master/myproposal.h",
+    ),
+    (
+        "RFC 10024: hybrid ML-KEM key agreement for TLS 1.3",
+        "https://www.rfc-editor.org/rfc/rfc10024",
+    ),
+    (
+        "RFC 10042: hybrid ML-KEM key exchange for SSH",
+        "https://www.rfc-editor.org/rfc/rfc10042",
+    ),
+)
+
+_HNDL = (
+    "Traffic recorded today could be decrypted later by a quantum computer "
+    '("harvest now, decrypt later").'
+)
+
+_TLS_WHY = {
+    "Ready": (
+        "When a client also supports it, the server picks a hybrid "
+        "post-quantum key exchange. That traffic is protected against "
+        '"harvest now, decrypt later".'
+    ),
+    "Hybrid partial": (
+        "The server can do post-quantum key exchange, but when a client offers "
+        "both kinds, as our browser-like test did, it picks the classical one. "
+        "So most clients still get classical key exchange. " + _HNDL
+    ),
+    "Classical only": ("Every connection uses classical key exchange. " + _HNDL),
+    "Could not test": (
+        "We could not observe the key exchange, so we give no grade. We never "
+        "guess one."
+    ),
+}
+
+_TLS_FIX = {
+    "Ready": "Nothing to change. Keep the hybrid group enabled when you upgrade.",
+    "Hybrid partial": (
+        "Make the server prefer a hybrid group (`X25519MLKEM768`) over "
+        "classical ones when the client offers both. Where and how depends on "
+        "your TLS server or CDN; check its documentation for key exchange "
+        "group preference."
+    ),
+    "Classical only": (
+        "Enable the hybrid group `X25519MLKEM768`. It needs TLS 1.3 and a TLS "
+        "library that supports it. OpenSSL 3.5 and later offers it by default. "
+        "In nginx built with OpenSSL 3.5 or later, for example: "
+        "`ssl_ecdh_curve X25519MLKEM768:X25519;`. Many CDNs can enable it "
+        "for you."
+    ),
+    "Could not test": (
+        "Check that the endpoint is reachable from the internet on this port "
+        "and serves TLS, then scan again."
+    ),
+}
+
+_TLS_PREFERENCE_UNKNOWN_WHY = (
+    "The server accepts a hybrid post-quantum group, but our browser-like "
+    "test did not complete, so we cannot tell what a normal client gets. "
+    "We never guess a grade."
+)
+_TLS_PREFERENCE_UNKNOWN_FIX = (
+    "Find out why a browser-like connection fails (the reason is above), "
+    "then scan again."
+)
+
+_TLS12_FIX = (
+    "This server completed only TLS 1.2. Hybrid groups exist only in TLS 1.3, "
+    "so enable TLS 1.3 first."
+)
+
+_SSH_WHY = {
+    "Ready": (
+        "The server offers a hybrid post-quantum key exchange. SSH clients that "
+        "support it use it. Those sessions are protected against "
+        '"harvest now, decrypt later".'
+    ),
+    "Classical only": (
+        "The server offers only classical key exchange methods. " + _HNDL
+    ),
+    "Could not test": _TLS_WHY["Could not test"],
+}
+
+_SSH_FIX = {
+    "Ready": "Nothing to change. Keep the hybrid method enabled when you upgrade.",
+    "Classical only": (
+        "Upgrade the server to OpenSSH 10.0 or later, which offers "
+        "`mlkem768x25519-sha256` first by default. If you set `KexAlgorithms` "
+        "in `sshd_config`, add `mlkem768x25519-sha256` to it; this needs "
+        "OpenSSH 9.9 or later, and older versions refuse to start with it. "
+        "Check the configuration with `sshd -t` before restarting sshd."
+    ),
+    "Could not test": (
+        "Check that the SSH server is reachable from where the scan ran, "
+        "then scan again."
+    ),
+}
+
+_SNTRUP_ONLY = (
+    "The server offers only sntrup761x25519, which is post-quantum but not a "
+    "NIST standard. If you need NIST-standardised algorithms, also enable "
+    "`mlkem768x25519-sha256` (OpenSSH 10.0 and later offer it by default)."
+)
+
+_CERT_FIX = {
+    "RSA key under 2048 bits": (
+        "Replace the key with RSA 2048 bits or more, or ECDSA P-256. "
+        "This is weak today, with no quantum computer needed."
+    ),
+    "SHA-1 signature": "Have the certificate reissued with a SHA-256 signature.",
+    "expired": "Renew the certificate.",
+}
+
+
+def render(scan: Mapping[str, Any]) -> str:
+    """The Markdown report for one scan (the dict from ``cli.to_json``)."""
+    out: list[str] = ["# Post-quantum readiness report", ""]
+    tools = [f"pqc-ready {scan['pqc-ready']}"]
+    tools += [f"{t} {scan[t]}" for t in ("OpenSSL", "OpenSSH") if t in scan]
+    out += [
+        f"Scanned {scan['scanned']} from {scan['from']}, with {', '.join(tools)}.",
+        "",
+        "**Domain ownership was not verified.** This report is a snapshot of "
+        "what the scanned endpoints showed at that time, not a certification.",
+        "",
+        "## Summary",
+        "",
+        "How to read the TLS results: **T1** connects the way current browsers "
+        "do, offering post-quantum and classical key exchange together. **T2** "
+        "offers one post-quantum group at a time. **T3** offers only classical "
+        f"groups ([METHODOLOGY §2.1]({METHODOLOGY_URL}{_TLS_ANCHOR})).",
+        "",
+        "| Endpoint | Protocol | Grade |",
+        "|---|---|---|",
+    ]
+    out += [f"| {_text(r['endpoint'])} | TLS | {r['grade']} |" for r in scan["tls"]]
+    out += [f"| {_text(s['endpoint'])} | SSH | {s['grade']} |" for s in scan["ssh"]]
+    out += ["", "## Findings", ""]
+    for r in scan["tls"]:
+        out += _tls_finding(r)
+    for s in scan["ssh"]:
+        out += _ssh_finding(s)
+    out += [
+        "## What this report does not cover",
+        "",
+        "Grades cover key exchange on the endpoints listed above, and nothing "
+        "else. Internal systems, what sits behind a CDN, data at rest, your "
+        "clients, and your migration plan are out of scope. See "
+        f"[METHODOLOGY §4]({METHODOLOGY_URL}#4-what-we-do-not-check).",
+        "",
+        "## Sources",
+        "",
+        f"- How we test and grade: [METHODOLOGY]({METHODOLOGY_URL})",
+    ]
+    out += [f"- {title}: {url}" for title, url in SOURCES]
+    return "\n".join(out) + "\n"
+
+
+def _finding(
+    title: str,
+    grade: str,
+    basis: str,
+    why: str,
+    fixes: Sequence[str],
+    notes: Sequence[str],
+) -> list[str]:
+    out = [
+        f"### {title}: {grade}",
+        "",
+        f"**What we saw.** {basis}",
+        "",
+        f"**Why it matters.** {why}",
+        "",
+    ]
+    out += [f"**What to do.** {fix}" + "\n" for fix in fixes]
+    out += [f"> {note}\n" for note in notes]
+    return out
+
+
+def _tls_finding(r: Mapping[str, Any]) -> list[str]:
+    grade = r["grade"]
+    why, fixes = _TLS_WHY[grade], [_TLS_FIX[grade]]
+    if grade == "Could not test" and r["pq_groups_accepted"]:
+        why, fixes = _TLS_PREFERENCE_UNKNOWN_WHY, [_TLS_PREFERENCE_UNKNOWN_FIX]
+    completed = [r["t1_preferred"], r["t3_baseline"]]
+    protocols = {h["protocol"] for h in completed if h["completed"]}
+    if grade == "Classical only" and protocols == {"TLSv1.2"}:
+        fixes.insert(0, _TLS12_FIX)
+    out = _finding(
+        f"TLS {_text(r['endpoint'])}",
+        grade,
+        _text(r["basis"]),
+        why,
+        fixes,
+        r["notes"],
+    )
+    if r["pq_groups_accepted"]:
+        out += [
+            "Post-quantum groups the server accepts: "
+            + ", ".join(_text(g) for g in r["pq_groups_accepted"])
+            + ".",
+            "",
+        ]
+    out += _certificates(r["certificates"])
+    return out
+
+
+def _ssh_finding(s: Mapping[str, Any]) -> list[str]:
+    grade = s["grade"]
+    fixes = [_SSH_FIX[grade]]
+    pq = s["pq_kex"]
+    if pq and not any(k.startswith("mlkem") for k in pq):
+        fixes.append(_SNTRUP_ONLY)
+    out = _finding(
+        f"SSH {_text(s['endpoint'])}",
+        grade,
+        _text(s["basis"]),
+        _SSH_WHY[grade],
+        fixes,
+        s["notes"],
+    )
+    if s["host_key_types"]:
+        out += [
+            "Host key types: " + ", ".join(_text(k) for k in s["host_key_types"]) + ".",
+            "",
+        ]
+    return out
+
+
+def _certificates(certs: Sequence[Mapping[str, Any]]) -> list[str]:
+    if not certs:
+        return []
+    out = [
+        "| # | Subject | Key | Signature | Valid until | Flags |",
+        "|---|---|---|---|---|---|",
+    ]
+    todo: list[str] = []
+    for i, c in enumerate(certs):
+        if "error" in c:
+            out.append(f"| {i} | could not be read ({_text(c['error'])}) | | | | |")
+            continue
+        key = " ".join(
+            _text(str(p)) for p in (c["key_type"], c["curve"], c["key_bits"]) if p
+        )
+        if c["key_bits"]:
+            key += " bit"
+        out.append(
+            f"| {i} | {_text(c['subject'] or '(empty)')} | {key} "
+            f"| {_text(c['signature_algorithm'])} | {_text(c['not_after'][:10])} "
+            f"| {_text(', '.join(c['flags']))} |"
+        )
+        todo += [
+            f"Certificate {i}: {_CERT_FIX[f]}" for f in c["flags"] if f in _CERT_FIX
+        ]
+    out.append("")
+    out += [f"- {t}" for t in todo]
+    if todo:
+        out.append("")
+    return out
+
+
+#: Characters that can start Markdown or HTML markup inside a line. Each
+#: is escaped with a backslash (CommonMark §2.4), which renders as the
+#: character itself.
+_MD_SPECIAL = re.compile(r"([\\`*_\[\]<>#|!~&])")
+_CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
+
+
+def _text(text: str) -> str:
+    """Untrusted text as inert Markdown on one line."""
+    return _MD_SPECIAL.sub(r"\\\1", _CONTROL.sub(" ", text))
