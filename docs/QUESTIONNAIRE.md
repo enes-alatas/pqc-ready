@@ -18,6 +18,11 @@ The page says it was "Published 16 Jul 2026" and "Last reviewed 05 Nov
 2026". The version we quote names the US Cybersecurity and Infrastructure
 Security Agency (CISA) and National Security Agency (NSA) as co-authors.
 
+CISA announced the same joint guidance on its own page, with "Publish Date:
+November 05, 2026". That page links to the publication above and has no
+separate question text:
+https://www.cisa.gov/resources-tools/resources/post-quantum-questions-ask-your-vendors
+
 The question texts below are quoted verbatim from that version of the page.
 © Commonwealth of Australia 2026, used under the
 [Creative Commons Attribution 4.0 International licence](https://creativecommons.org/licenses/by/4.0/)
