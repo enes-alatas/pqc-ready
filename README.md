@@ -15,9 +15,9 @@ procurement teams. You can think of it as "SSL Labs for post-quantum".
 - Report **certificate** signature algorithms and key sizes.
 - Grade each endpoint and explain each finding in plain language, along with
   the fix.
-- Export a one-page PDF evidence pack, suggested answers to common
-  "are you PQ-ready?" questionnaire questions, and a Markdown version that
-  tools and agents can read.
+- Show a visual report on the website, with suggested answers to common
+  "are you PQ-ready?" questionnaire questions, and downloads in Markdown
+  (for people and their agents) and JSON.
 
 ## Principles
 
@@ -53,8 +53,9 @@ post-quantum keys and signatures.
 
 1. Methodology: what is checked, how it is graded, and what is out of scope
 2. CLI scanner (TLS, SSH, certificate probes) with tests for each probe
-3. Report: PDF evidence pack, questionnaire answers, Markdown
-4. Web UI: TLS and certificate scan, with PDF and Markdown downloads
+3. Report: Markdown and JSON, questionnaire answers
+4. Web UI: TLS and certificate scan, a visual report, Markdown and JSON
+   downloads. A printable PDF only if users ask for it.
 
 ## Contributing and security
 
