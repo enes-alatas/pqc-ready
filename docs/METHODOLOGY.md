@@ -109,9 +109,16 @@ post-quantum hybrid key exchange?
 
 | Probe | What the client offers | What it tells us |
 |---|---|---|
-| T1 *preferred* | `X25519MLKEM768` and `X25519`, with a key share for each, PQ listed first. This is the same shape that current Chrome and Firefox send. | Which group the server **picks** when a modern client offers both. |
-| T2 *supported* | Each PQ group on its own: `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`. | Whether the server **can** do PQ key exchange at all, and which groups. |
+| T1 *preferred* | `X25519MLKEM768` and `X25519`, with a key share for each, PQ listed first. It also lists `secp256r1` and `secp384r1` without key shares. This is the same shape that current Chrome and Firefox send.¹ | Which group the server **picks** when a modern client offers both. |
+| T2 *supported* | Each PQ group on its own, over TLS 1.3 only: `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`. | Whether the server **can** do PQ key exchange at all, and which groups. |
 | T3 *baseline* | Only classical groups. | That the endpoint speaks TLS at all, its TLS version, and its certificate ([§2.3](#23-certificates)). |
+
+¹ A TLS 1.2 server with an ECDSA certificate refuses a client that does not
+list its certificate's curve
+([RFC 8422 §5.1](https://www.rfc-editor.org/rfc/rfc8422#section-5.1)).
+Listing these two curves lets such a server answer T1 the way it answers a
+browser. They carry no key share, so a TLS 1.3 server that prefers them has
+to ask for one, which is also what a browser sees.
 
 The hybrid groups are defined in the IETF draft
 [draft-ietf-tls-ecdhe-mlkem](https://datatracker.ietf.org/doc/draft-ietf-tls-ecdhe-mlkem/)
@@ -272,5 +279,6 @@ We want this list to be as visible as the grades. A clean report does
 - IETF draft-ietf-sshm-mlkem-hybrid-kex, *PQ/T Hybrid Key Exchange with ML-KEM in SSH*, https://datatracker.ietf.org/doc/draft-ietf-sshm-mlkem-hybrid-kex/
 - IETF draft-ietf-sshm-ntruprime-ssh, *Secure Shell Key Exchange Method Using Hybrid Streamlined NTRU Prime sntrup761 and X25519*, https://datatracker.ietf.org/doc/draft-ietf-sshm-ntruprime-ssh/
 - RFC 4253, *The Secure Shell (SSH) Transport Layer Protocol*, https://www.rfc-editor.org/rfc/rfc4253
+- RFC 8422, *Elliptic Curve Cryptography (ECC) Cipher Suites for TLS Versions 1.2 and Earlier*, https://www.rfc-editor.org/rfc/rfc8422
 - RFC 8446, *The Transport Layer Security (TLS) Protocol Version 1.3*, https://www.rfc-editor.org/rfc/rfc8446
 - IANA, *TLS Supported Groups* registry, https://www.iana.org/assignments/tls-parameters/tls-parameters.xhtml#tls-parameters-8
