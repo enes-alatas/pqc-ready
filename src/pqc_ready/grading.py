@@ -40,7 +40,7 @@ def _refused(group: str, h: Handshake) -> bool:
 def _describe(h: Handshake) -> str:
     """What one completed handshake showed, without printing an unknown."""
     if h.group is None:
-        return f"{h.protocol}, but did not report the key exchange group"
+        return f"{h.protocol} without reporting the key exchange group"
     return f"{h.protocol} with {h.group}"
 
 
