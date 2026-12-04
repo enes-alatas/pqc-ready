@@ -17,8 +17,12 @@ public issue for anything exploitable.
 
 Two kinds of problem count as vulnerabilities here:
 
-- the scanner can be made to probe a host whose owner has not proved
-  ownership;
+- the web app can be made to connect to an address that is not globally
+  routable (server-side request forgery: loopback, private, link-local or
+  cloud metadata addresses, including through DNS tricks such as
+  rebinding);
+- the web app can be made to probe SSH, or to do more than the browser-like
+  handshakes in METHODOLOGY §5 (for example, try to log in or flood a host);
 - a report can be made to show a grade that the probes did not observe.
 
 **Never put a real credential in a report.** If a token or key is part of the

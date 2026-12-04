@@ -40,8 +40,10 @@ These rules are specific to this project.
 - **Cite it.** Every algorithm name, grade rule, and recommendation in the
   report points to its source (an RFC, an IETF draft, NIST FIPS 203/204/205,
   or the NIST IR 8547 transition timeline).
-- **Only verified domains.** No code path probes a host without a verified
-  ownership proof, tests included. Tests use local servers.
+- **Scan scope (METHODOLOGY §5).** TLS and certificate probes may target any
+  public domain; the web app refuses non-globally-routable addresses. SSH
+  is probed only from the CLI, never by the web app. Tests probe only
+  local servers on 127.0.0.1, never a host outside the local machine.
 
 ## Secrets and evidence
 
