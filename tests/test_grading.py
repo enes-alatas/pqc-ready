@@ -214,6 +214,16 @@ def ssh_seen(*kex: str) -> SshProbe:
             id="mlkem",
         ),
         pytest.param(
+            ssh_seen("mlkem768nistp256-sha256", "curve25519-sha256"),
+            Grade.READY,
+            id="mlkem-nistp256",
+        ),
+        pytest.param(
+            ssh_seen("curve25519-sha256", "mlkem1024nistp384-sha384"),
+            Grade.READY,
+            id="mlkem1024-nistp384",
+        ),
+        pytest.param(
             ssh_seen("curve25519-sha256", "sntrup761x25519-sha512@openssh.com"),
             Grade.READY,
             id="sntrup-not-first",

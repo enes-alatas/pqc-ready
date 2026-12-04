@@ -145,6 +145,7 @@ The post-quantum methods we look for:
 | Method | What it is | Source |
 |---|---|---|
 | `mlkem768x25519-sha256` | ML-KEM-768 + X25519 hybrid. It has been OpenSSH's default since 10.0. | [RFC 10042](https://www.rfc-editor.org/rfc/rfc10042) |
+| `mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384` | ML-KEM-768 + ECDH on P-256, and ML-KEM-1024 + ECDH on P-384. These are the other two hybrids in the same RFC. | [RFC 10042](https://www.rfc-editor.org/rfc/rfc10042) |
 | `sntrup761x25519-sha512`, `sntrup761x25519-sha512@openssh.com` | Streamlined NTRU Prime + X25519 hybrid. It was OpenSSH's default from 9.0 to 9.9. | [RFC 9941](https://www.rfc-editor.org/rfc/rfc9941) |
 
 sntrup761 is **not** a NIST standard. It is a hybrid with X25519, though,
@@ -193,7 +194,7 @@ Each endpoint gets exactly one grade.
 
 | Grade | TLS endpoint | SSH endpoint |
 |---|---|---|
-| **Ready** | T1 negotiates a hybrid ML-KEM group. A modern client gets post-quantum key exchange by default. | The server offers `mlkem768x25519-sha256` or an `sntrup761x25519` method. |
+| **Ready** | T1 negotiates a hybrid ML-KEM group. A modern client gets post-quantum key exchange by default. | The server offers any method listed in [§2.2](#22-ssh). |
 | **Hybrid partial** | T1 picks a classical group, but T2 shows the server accepts a hybrid ML-KEM group. The server can do it but does not prefer it, so most clients still get classical key exchange. | *(Does not apply. In SSH the client chooses, so "offered" already means a modern client uses it.)* |
 | **Classical only** | No probe negotiates a post-quantum group, including TLS 1.2-only servers. | No post-quantum method is offered. |
 | **Could not test** | The endpoint did not answer, or the handshake failed for a reason that is not about key exchange. This includes T1 failing while T2 succeeds: the server accepts a hybrid ML-KEM group, but we could not see what a normal client gets, so the report shows both results instead of a grade. We never guess a grade. | Same. |
