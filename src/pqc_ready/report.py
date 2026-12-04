@@ -260,6 +260,13 @@ def _ssh_finding(s: Mapping[str, Any]) -> list[str]:
             "Host key types: " + ", ".join(_text(k) for k in s["host_key_types"]) + ".",
             "",
         ]
+    if pq_keys := s.get("pq_host_key_types"):
+        out += [
+            "Post-quantum host key types (information; no effect on the grade): "
+            + ", ".join(_text(k) for k in pq_keys)
+            + ".",
+            "",
+        ]
     return out
 
 

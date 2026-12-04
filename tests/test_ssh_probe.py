@@ -7,6 +7,7 @@
 """
 
 import socket
+import subprocess
 import threading
 from pathlib import Path
 
@@ -14,6 +15,21 @@ import pytest
 from conftest import FIXTURES, SSH, SshServerFactory, free_port, needs_openssh
 
 from pqc_ready.probes import ssh
+
+
+def _ssh_supports_mldsa() -> bool:
+    try:
+        out = subprocess.run(
+            [SSH, "-Q", "HostKeyAlgorithms"], capture_output=True, text=True,
+            check=False, timeout=10,
+        ).stdout  # fmt: skip
+    except OSError:
+        return False
+    return "ssh-mldsa44-ed25519" in out.split()
+
+
+#: Only OpenSSH 10.6+ has ML-DSA host keys; older ones skip that one test.
+MLDSA_HOST_KEYS = _ssh_supports_mldsa()
 
 
 def recorded(name: str) -> str:
@@ -54,6 +70,33 @@ class TestParseSshDebug:
         assert p.kex == ()
         assert p.error == "connection refused"
 
+    def test_pq_host_keys_are_flagged(self) -> None:
+        p = ssh.SshProbe(
+            host="h", port=22, completed=True,
+            host_key_types=("ssh-ed25519", "ssh-mldsa44-ed25519",
+                            "ssh-mldsa44-ed25519-cert"),
+        )  # fmt: skip
+        assert p.pq_host_key_types == [
+            "ssh-mldsa44-ed25519",
+            "ssh-mldsa44-ed25519-cert",
+        ]
+
+    def test_openssh_10_4_vendor_names_are_flagged(self) -> None:
+        p = ssh.SshProbe(
+            host="h", port=22, completed=True,
+            host_key_types=("ssh-mldsa44-ed25519@openssh.com",
+                            "ssh-mldsa44-ed25519-cert-v01@openssh.com",
+                            "ssh-ed25519"),
+        )  # fmt: skip
+        assert p.pq_host_key_types == [
+            "ssh-mldsa44-ed25519@openssh.com",
+            "ssh-mldsa44-ed25519-cert-v01@openssh.com",
+        ]
+
+    def test_classical_host_keys_are_not_flagged(self) -> None:
+        p = ssh.parse_ssh_debug(recorded("mlkem-offered"), "127.0.0.1", 22)
+        assert p.pq_host_key_types == []
+
     def test_unknown_output_is_never_read_as_a_result(self) -> None:
         p = ssh.parse_ssh_debug("garbage\n", "127.0.0.1", 22)
         assert not p.completed
@@ -81,6 +124,14 @@ class TestLiveLocalServer:
         assert p.completed
         assert p.pq_kex == []
         assert p.host_key_types == ("ecdsa-sha2-nistp256",)
+
+    @pytest.mark.skipif(
+        not MLDSA_HOST_KEYS, reason="needs OpenSSH 10.6+ (ssh-mldsa44-ed25519)"
+    )
+    def test_pq_host_key_server(self, ssh_server: SshServerFactory) -> None:
+        srv = ssh_server("mlkem768x25519-sha256", "mldsa44-ed25519")
+        p = ssh.probe_ssh("127.0.0.1", srv.port, ssh=SSH, timeout=10)
+        assert p.pq_host_key_types == ["ssh-mldsa44-ed25519"]
 
     def test_no_login_is_attempted(self, ssh_server: SshServerFactory) -> None:
         srv = ssh_server("mlkem768x25519-sha256")

@@ -145,3 +145,4 @@ class TestLiveSsh:
         assert f"SSH {target}  Ready" in text
         assert f"Note: {READY_CAVEAT}" in text
         assert "Host key types: ssh-ed25519" in text
+        assert "Post-quantum host key types" not in text
