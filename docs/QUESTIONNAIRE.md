@@ -10,13 +10,15 @@ cannot answer.
 
 ## Source
 
-*Post-quantum questions to ask your vendors* by ASD's Australian Cyber
-Security Centre, with the US Cybersecurity and Infrastructure Security
-Agency (CISA) and National Security Agency (NSA). It was published on
-16 July 2026 and last reviewed on 5 November 2026:
+*Post-quantum questions to ask your vendors*, from ASD's Australian Cyber
+Security Centre:
 https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors
 
-The question texts below are quoted verbatim from that page.
+The page says it was "Published 16 Jul 2026" and "Last reviewed 05 Nov
+2026". The version we quote names the US Cybersecurity and Infrastructure
+Security Agency (CISA) and National Security Agency (NSA) as co-authors.
+
+The question texts below are quoted verbatim from that version of the page.
 © Commonwealth of Australia 2026, used under the
 [Creative Commons Attribution 4.0 International licence](https://creativecommons.org/licenses/by/4.0/)
 ([cyber.gov.au copyright](https://www.cyber.gov.au/about-us/copyright)).
@@ -44,8 +46,8 @@ Read them there.
 
 | Coverage | Questions |
 |---|---|
-| **Partly, from scan evidence** | Q9, Q14, Q17, Q20, Q21, Q24 |
-| **Not covered** | the other 25 |
+| **Partly, from scan evidence** | Q9, Q13, Q14, Q17, Q20, Q21, Q24 |
+| **Not covered** | the other 24 |
 
 ---
 
@@ -74,22 +76,38 @@ offer one.
 | Q10 | What assumptions does your product or service make about the lifespan of the data it processes or stores, and how can customers configure or manage those lifespans? | Not covered |
 | Q11 | Do you have a documented, product or service-specific assessment of CRQC risks? | Not covered |
 | Q12 | Do you distinguish between signing, encryption and authentication risks? | Not covered |
-| Q13 | Can customers choose stronger cryptographic settings today? | Not covered |
+| Q13 | Can customers choose stronger cryptographic settings today? | **Partly** |
 | Q14 | What authentication mechanisms rely on traditional asymmetric cryptography? | **Partly** |
 
 **Q9, what the scan can say.** For each scanned endpoint, it lists the key
 exchange we observed and whether it is classical or a post-quantum hybrid
 (with the group or method name), and which classical algorithms its
 certificate or SSH host keys use.
+
+It also says whether clients **without** post-quantum support still get
+classical key exchange. For TLS, that is the case when probe T3 (classical
+groups only) completes. For SSH, it is the case when the server's list
+still includes classical methods. A Ready endpoint usually still does
+this, so the answer names both flows.
+
 *Not covered:* every data flow that does not pass through a scanned public
 endpoint. That includes internal services, the link from a CDN to your
 origin, and data at rest.
 
+**Q13, what the scan can say.** For each scanned TLS endpoint, it says
+whether the server accepts the higher-strength hybrid `SecP384r1MLKEM1024`
+(ML-KEM-1024) in probe T2, so a client that chooses it gets it.
+*Not covered:* any other setting customers can choose, such as key sizes,
+certificate types, or options inside your product. The scan only sees key
+exchange on scanned endpoints.
+
 **Q14, what the scan can say.** For each scanned TLS endpoint, it lists the
 certificate's public key type and size and its signature algorithm. For
 each scanned SSH endpoint, it lists the host key types the server offered.
-*Not covered:* other authentication mechanisms (the publication names
-smartcards and tokens), and their lifecycle and replacement timelines.
+*Not covered:* other authentication mechanisms, which we never observe.
+That includes TLS client certificates (mutual TLS), SSH user keys, and the
+smartcards and tokens the publication names, along with their lifecycle
+and replacement timelines.
 
 ## Triage and prioritise systems for PQC transition
 
@@ -119,14 +137,25 @@ hybrids listed in [METHODOLOGY §2](METHODOLOGY.md#2-what-we-scan).
 | Q24 | How do customers enable PQC in your product or service? | **Partly** |
 | Q25 | Is PQC included in base licensing? | Not covered |
 
-**Q20, what the scan can say.** It lists the post-quantum key exchange
-algorithms the scanned endpoints accept today: TLS groups from probe T2,
-and SSH methods from the server's list. It also notes any post-quantum
-signature algorithm seen in a certificate or SSH host key.
-*Not covered:* what you will support in future, and when.
+**Q20, what the scan can say.** It lists which of the post-quantum key
+exchange methods we test the scanned endpoints accept today. For TLS, these
+are the three hybrid groups probe T2 offers
+([METHODOLOGY §2.1](METHODOLOGY.md#21-tls-https-and-other-tls-services)).
+For SSH, they are the methods in the server's list
+([§2.2](METHODOLOGY.md#22-ssh)). It also lists the certificate and SSH host
+key algorithms observed, so a post-quantum signature algorithm would show
+there.
+*Not covered:* algorithms we do not test, including PQC-only TLS groups
+such as `MLKEM1024`. A server may accept those without the scan seeing it.
+Also not covered: what you will support in future, and when.
 
-**Q21, what the scan can say.** It says whether post-quantum key exchange
-was live on the scanned public endpoints at the scan time. Whether those
+**Q21, what the scan can say.** It gives each scanned public endpoint's
+grade at the scan time. **Ready** means a client with default modern
+settings got post-quantum key exchange. **Hybrid partial** means the
+server accepts post-quantum key exchange but does not choose it, so most
+clients still get classical key exchange
+([METHODOLOGY §3](METHODOLOGY.md#3-grades)). Only Ready endpoints are
+described as having post-quantum key exchange in use. Whether these
 endpoints are your production service is for you to state.
 *Not covered:* support arrangements, service-level agreements, and
 deployment guidance.
