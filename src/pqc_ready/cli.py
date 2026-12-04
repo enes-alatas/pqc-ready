@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, TextIO
 
-from pqc_ready import __version__, report
+from pqc_ready import __version__, questionnaire, report
 from pqc_ready.grading import Grade, Graded, grade_ssh, grade_tls
 from pqc_ready.probes import cert, ssh, tls
 
@@ -224,7 +224,7 @@ def to_json(
             "flags": cert_flags(f, now),
         }
 
-    return {
+    scan: dict[str, Any] = {
         **header,
         "ownership_verified": False,
         "tls": [
@@ -257,6 +257,8 @@ def to_json(
             for s in ssh_results
         ],
     }
+    scan["questionnaire"] = questionnaire.build(scan)
+    return scan
 
 
 # --- entry point ------------------------------------------------------------

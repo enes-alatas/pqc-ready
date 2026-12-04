@@ -122,6 +122,8 @@ class TestLiveTls:
         assert r["t1_preferred"]["group"] == "X25519MLKEM768"
         assert r["certificates"][0]["key_type"] == "ECDSA"
         assert data["ssh"] == []
+        q24 = next(q for q in data["questionnaire"] if q["id"] == "Q24")
+        assert q24["answer"][0].startswith("TLS 127.0.0.1:")
 
     def test_unreachable_is_could_not_test(self) -> None:
         with socket.socket() as s:
