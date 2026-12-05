@@ -266,7 +266,9 @@ We want this list to be as visible as the grades. A clean report does
   (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `fc00::/7`),
   link-local (`169.254.0.0/16`, `fe80::/10`, which includes cloud metadata
   addresses), shared (`100.64.0.0/10`) and other special-purpose ranges
-  (the [IANA special-purpose registries](https://www.iana.org/assignments/iana-ipv4-special-registry/)).
+  (the IANA special-purpose registries for
+  [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/) and
+  [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/)).
   The CLI runs on your own machine and network, so it has no such limit.
 - **SSH: only from the CLI, which you run yourself.** The hosted web app
   never connects to SSH. Connecting to an SSH port is more visible to its
