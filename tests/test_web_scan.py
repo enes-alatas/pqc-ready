@@ -18,7 +18,7 @@ from starlette.testclient import TestClient
 from test_report import scan as scan_json
 from test_report import tls as tls_json
 
-from pqc_ready import report
+from pqc_ready import questionnaire, report
 from pqc_ready.address import NotPublicError
 from pqc_ready.cli import Target, TlsResult, scan_tls
 from pqc_ready.probes.tls import T1_GROUPS
@@ -762,3 +762,58 @@ def test_default_scan_returns_the_cli_json_with_the_vantage_point(
     assert entry["t3_baseline"]["completed"]
     assert entry["certificates"][0]["key_type"] == "ECDSA"
     assert data["questionnaire"]
+
+
+def test_questionnaire_shows_the_draft_answers_of_the_report() -> None:
+    entry = tls_json("Hybrid partial", t1_preferred=t1("X25519"))
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+        md = c.get(url + ".md").text
+    section = re.search(r'<section class="qs".*?</section>', page, re.S)
+    assert section
+    qs = html.unescape(section.group(0))
+    entries = questionnaire.build(
+        scan_json([entry | {"endpoint": "www.example.test:443"}])
+    )
+    partly = [e for e in entries if e["coverage"] == "partly"]
+    rest = [e for e in entries if e["coverage"] != "partly"]
+    assert len(partly) + len(rest) == 31
+    found = re.findall(
+        r'<details class="q">\s*<summary><span class="id">(Q\d+)</span>', qs
+    )
+    assert found == [e["id"] for e in partly]
+    for e in partly:
+        assert f'<span class="qt">{e["question"]}</span>' in qs
+        for line in e["answer"]:
+            assert f"<li>{line}</li>" in qs
+        assert e["not_covered"] in qs
+    # The questions a scan can't answer, folded away, all listed.
+    assert f"{len(rest)} more questions can't be answered by a scan" in qs
+    listed = re.findall(r'<li><span class="id">(Q\d+)</span>', qs)
+    assert listed == [e["id"] for e in rest]
+    # The source, its licence, and our notes on coverage.
+    assert questionnaire.SOURCE in qs
+    assert f'href="{questionnaire.SOURCE_URL}"' in qs
+    assert "docs/QUESTIONNAIRE.md" in qs
+    # The page and the .md draft the same answers.
+    for e in partly:
+        assert f"### {e['id']}. {e['question']}" in md
+
+
+def test_questionnaire_waits_for_the_result(fake: FakeScan) -> None:
+    with client_for(Scanner(fake, resolve=resolver())) as c:
+        url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
+        page = wait_for(c, url, "Scanning")
+        fake.release.set()
+    assert 'class="qs"' not in page
+
+
+def test_questionnaire_escapes_server_text() -> None:
+    # Q9's answer names the group the server picked: server text.
+    entry = tls_json("Classical only", t1_preferred=t1("<img src=x>"))
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert "<img src=x>" not in page
+    section = re.search(r'<section class="qs".*?</section>', page, re.S)
+    assert section
+    assert "got &lt;img src=x&gt; (classical) key exchange" in section.group(0)

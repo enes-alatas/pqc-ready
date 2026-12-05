@@ -145,5 +145,28 @@
   {% for todo in cert_advice(r.certificates) %}<p>{{ todo }}</p>{% endfor %}
   {% endif %}
 </section>
+{% set entries = questionnaire.build(s) %}
+{% set partly = entries | selectattr("coverage", "equalto", "partly") | list %}
+{% set rest = entries | rejectattr("coverage", "equalto", "partly") | list %}
+<section class="qs" aria-labelledby="qs-title">
+  <div class="qh">
+    <h2 id="qs-title">Questionnaire</h2>
+    <p><a href="{{ questionnaire.SOURCE_URL }}">Post-quantum questions to ask your vendors</a> · ASD's ACSC, CISA, NSA</p>
+  </div>
+  <p class="intro">Draft answers that state only what this scan observed, at the time above. Review them before you send them.</p>
+  {% for e in partly %}
+  <details class="q">
+    <summary><span class="id">{{ e.id }}</span><span class="qt">{{ e.question }}</span></summary>
+    <ul class="a">{% for line in e.answer %}<li>{{ line }}</li>{% endfor %}</ul>
+    <p class="nc"><span>Not covered by this scan:</span> {{ e.not_covered }}</p>
+  </details>
+  {% endfor %}
+  <details class="more">
+    <summary>{{ rest | length }} more questions can't be answered by a scan</summary>
+    <p class="intro">Answer these from your own records.</p>
+    <ol class="rest">{% for e in rest %}<li><span class="id">{{ e.id }}</span><span class="qt">{{ e.question }}</span></li>{% endfor %}</ol>
+  </details>
+  <p class="src">{{ questionnaire.SOURCE }} <a href="https://github.com/enes-alatas/pqc-ready/blob/main/docs/QUESTIONNAIRE.md">How we chose what to answer</a>.</p>
+</section>
 {% endif %}
 {% endblock %}

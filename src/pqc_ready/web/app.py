@@ -22,7 +22,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.templating import Jinja2Templates
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from pqc_ready import __version__, report
+from pqc_ready import __version__, questionnaire, report
 from pqc_ready.cli import Target, parse_target, scan_tls, to_json
 from pqc_ready.grading import Grade
 from pqc_ready.probes.tls import PQ_GROUPS, is_ip
@@ -138,6 +138,7 @@ templates.env.globals["handshake_strip"] = handshake_strip
 templates.env.globals["tls_advice"] = report.tls_advice
 templates.env.globals["cert_advice"] = report.cert_advice
 templates.env.globals["tls_finding"] = report.tls_finding
+templates.env.globals["questionnaire"] = questionnaire
 
 #: Only this app's own files: no third-party scripts, styles, fonts or
 #: frames, no inline script or style, and no embedding in other sites.
