@@ -21,14 +21,58 @@
     <p class="lead">Looking up {{ job.target.host }}. The page updates by itself.</p>
     {% endif %}
   {% elif job.status == Status.DONE %}
-    {% set g = job.result.graded %}
-    <h1 class="grade-{{ g.grade.name | lower }}">{{ g.grade }}</h1>
-    <p class="lead">{{ g.basis }}</p>
-    <p class="muted small">Connected to {{ job.address }} · domain ownership not verified</p>
+    {% set s = job.result %}{% set r = s.tls[0] %}
+    <h1 class="grade-{{ r.grade | lower | replace(' ', '_') }}">{{ r.grade }}</h1>
+    <p class="lead">{{ r.basis }}</p>
+    <p class="muted small">Scanned {{ s.scanned }} from {{ s.from }} · connected to {{ job.address }} · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
   {% else %}
     <h1>Not scanned</h1>
     <p class="lead">{{ job.reason }}</p>
   {% endif %}
-  {% if job.finished %}<p><a class="btn ghost" href="/">Scan another domain</a></p>{% endif %}
+  {% if job.status == Status.DONE %}
+  <p class="acts">
+    <a class="btn ghost" href="/scan/{{ job.id }}.md" download>Markdown report</a>
+    <a class="btn ghost" href="/scan/{{ job.id }}.json" download>JSON</a>
+    <a class="btn ghost" href="/">Scan another domain</a>
+  </p>
+  {% elif job.finished %}<p><a class="btn ghost" href="/">Scan another domain</a></p>{% endif %}
 </section>
+{% if job.status == Status.DONE %}
+{% set why, fixes = tls_advice(r) %}
+<section class="finding">
+  <h2>Why it matters</h2>
+  <p>{{ why | code }}</p>
+  <h2>What to do</h2>
+  {% for fix in fixes %}<p>{{ fix | code }}</p>{% endfor %}
+  {% for note in r.notes %}<p class="note">{{ note }}</p>{% endfor %}
+  {% if r.pq_groups_accepted %}
+  <p class="muted">Post-quantum groups the server accepts: {% for g in r.pq_groups_accepted %}<code>{{ g }}</code>{{ ", " if not loop.last }}{% endfor %}.</p>
+  {% endif %}
+  {% if r.grade != "Ready" %}
+  <form method="post" action="/scan" class="again">
+    <input type="hidden" name="domain" value="{{ job.target.host }}">
+    <button class="btn" type="submit">Fixed it? Scan again</button>
+  </form>
+  {% endif %}
+  {% if r.certificates %}
+  <h2>Certificates</h2>
+  <p class="muted small">Information only: certificates do not change the grade (<a href="https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md#23-certificates">why</a>).</p>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Subject</th><th>Key</th><th>Signature</th><th>Valid until</th><th>Flags</th></tr></thead>
+    <tbody>
+    {% for c in r.certificates %}
+      {% if c.error %}
+      <tr><td>{{ loop.index0 }}</td><td colspan="5">could not be read ({{ c.error }})</td></tr>
+      {% else %}
+      <tr><td>{{ loop.index0 }}</td><td>{{ c.subject or "(empty)" }}</td>
+        <td class="nw">{{ c.key_type }}{% if c.curve %} {{ c.curve }}{% endif %}{% if c.key_bits %} {{ c.key_bits }} bit{% endif %}</td>
+        <td>{{ c.signature_algorithm }}</td><td class="nw">{{ c.not_after[:10] }}</td><td>{{ c.flags | join(", ") }}</td></tr>
+      {% endif %}
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% for todo in cert_advice(r.certificates) %}<p>{{ todo }}</p>{% endfor %}
+  {% endif %}
+</section>
+{% endif %}
 {% endblock %}

@@ -290,7 +290,12 @@ def _finding(
     return out
 
 
-def _tls_finding(r: Mapping[str, Any]) -> list[str]:
+def tls_advice(r: Mapping[str, Any]) -> tuple[str, list[str]]:
+    """Why a TLS result matters and what to do, for one ``to_json`` entry.
+
+    Our own sentences, not server text; `backticks` mark code. The Markdown
+    report and the web page both use them, so they always say the same.
+    """
     grade = r["grade"]
     why, fixes = _TLS_WHY[grade], [_TLS_FIX[grade]]
     if grade == "Could not test" and r["pq_groups_accepted"]:
@@ -299,6 +304,23 @@ def _tls_finding(r: Mapping[str, Any]) -> list[str]:
     protocols = {h["protocol"] for h in completed if h["completed"]}
     if grade == "Classical only" and protocols == {"TLSv1.2"}:
         fixes.insert(0, _TLS12_FIX)
+    return why, fixes
+
+
+def cert_advice(certs: Sequence[Mapping[str, Any]]) -> list[str]:
+    """What to do about each flagged certificate, numbered as in the chain."""
+    return [
+        f"Certificate {i}: {_CERT_FIX[f]}"
+        for i, c in enumerate(certs)
+        if "error" not in c
+        for f in c["flags"]
+        if f in _CERT_FIX
+    ]
+
+
+def _tls_finding(r: Mapping[str, Any]) -> list[str]:
+    grade = r["grade"]
+    why, fixes = tls_advice(r)
     out = _finding(
         f"TLS {_text(r['endpoint'])}",
         grade,
@@ -354,7 +376,6 @@ def _certificates(certs: Sequence[Mapping[str, Any]]) -> list[str]:
         "| # | Subject | Key | Signature | Valid until | Flags |",
         "|---|---|---|---|---|---|",
     ]
-    todo: list[str] = []
     for i, c in enumerate(certs):
         if "error" in c:
             out.append(f"| {i} | could not be read ({_text(c['error'])}) | | | | |")
@@ -369,10 +390,8 @@ def _certificates(certs: Sequence[Mapping[str, Any]]) -> list[str]:
             f"| {_text(c['signature_algorithm'])} | {_text(c['not_after'][:10])} "
             f"| {_text(', '.join(c['flags']))} |"
         )
-        todo += [
-            f"Certificate {i}: {_CERT_FIX[f]}" for f in c["flags"] if f in _CERT_FIX
-        ]
     out.append("")
+    todo = cert_advice(certs)
     out += [f"- {t}" for t in todo]
     if todo:
         out.append("")
