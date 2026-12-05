@@ -71,20 +71,44 @@
   </p>
 </section>
 {% set why, fixes = tls_advice(r) %}
-<section class="finding">
-  <h2>Why it matters</h2>
-  <p>{{ why | code }}</p>
-  <h2>What to do</h2>
-  {% for fix in fixes %}<p>{{ fix | code }}</p>{% endfor %}
-  {% for note in r.notes %}<p class="note">{{ note }}</p>{% endfor %}
-  {% if r.pq_groups_accepted %}
-  <p class="muted">Post-quantum groups the server accepts: {% for g in r.pq_groups_accepted %}<code>{{ g }}</code>{{ ", " if not loop.last }}{% endfor %}.</p>
-  {% endif %}
+{% set grades = ["Classical only", "Hybrid partial", "Ready"] %}
+<section class="card" aria-labelledby="card-title">
+  <div class="fhd">
+    <h2 id="card-title">{{ card_title(r) }}</h2>
+    {% if r.grade in grades %}
+    <ol class="track" aria-label="Grades, from Classical only to Ready">
+      {% for g in grades %}
+      <li class="{{ grade_class(g) }}{{ ' here' if g == r.grade }}{{ ' goal' if g == 'Ready' and r.grade != 'Ready' }}">{{ g }}{% if g == r.grade %} <i>you are here</i>{% endif %}</li>
+      {% endfor %}
+    </ol>
+    {% endif %}
+  </div>
+  <p class="why">{{ why | code }}</p>
+  <div class="two{{ ' one' if not (strip and r.grade in grades[:2]) }}">
+    {% if strip and r.grade in grades[:2] %}
+    {% set offer = strip.offers %}
+    <div class="ba">
+      <p class="vs"><span class="k">Today</span><span class="mini">{% for o in offer %}<span class="grp">{{ o.group }}</span>{% endfor %}<span class="arr" aria-label="picks">→</span><span class="chip {{ grade_class(r.grade) }}">{{ strip.chosen }}</span></span></p>
+      <p class="vs"><span class="k">Ready</span><span class="mini">{% for o in offer %}<span class="grp">{{ o.group }}</span>{% endfor %}<span class="arr" aria-label="picks">→</span><span class="chip grade-ready">X25519MLKEM768</span></span></p>
+      <p class="cap">The same browser offer both times. {{ "Only the server's preference changes." if r.grade == "Hybrid partial" and "X25519MLKEM768" in r.pq_groups_accepted else "The server has to accept the hybrid before it can pick it." }}</p>
+    </div>
+    {% endif %}
+    <div class="fix">
+      <h3>What to do</h3>
+      {% for fix in fixes %}<p>{{ fix | code }}</p>{% endfor %}
+    </div>
+  </div>
   {% if r.grade != "Ready" %}
   <form method="post" action="/scan" class="again">
     <input type="hidden" name="domain" value="{{ job.target.host }}">
     <button class="btn" type="submit">Fixed it? Scan again</button>
   </form>
+  {% endif %}
+</section>
+<section class="finding">
+  {% for note in r.notes %}<p class="note">{{ note }}</p>{% endfor %}
+  {% if r.pq_groups_accepted %}
+  <p class="muted">Post-quantum groups the server accepts: {% for g in r.pq_groups_accepted %}<code>{{ g }}</code>{{ ", " if not loop.last }}{% endfor %}.</p>
   {% endif %}
   {% if r.certificates %}
   <h2>Certificates</h2>

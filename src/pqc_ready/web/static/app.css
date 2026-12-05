@@ -109,6 +109,44 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
   vertical-align: top; overflow-wrap: break-word; }
 .finding td.nw { white-space: nowrap; }
 
+/* The finding card: how far from Ready, why, today vs Ready, the fix. */
+.card { max-width: var(--col); margin: 40px auto 0; padding: 22px 26px 24px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--s1); }
+.fhd { display: flex; justify-content: space-between; align-items: center; gap: 16px 40px; flex-wrap: wrap; }
+.card h2 { font-size: 24px; font-weight: 450; letter-spacing: -.02em; line-height: 1.25; margin: 0; }
+.track { display: flex; flex: 0 1 520px; font-size: 12.5px; white-space: nowrap; }
+.track li { flex: 1; padding: 8px 12px 0 0; border-top: 2px solid var(--line-2); color: var(--tx-3); }
+.track li.here { border-top-color: var(--gc); color: var(--gc); }
+.track li.here i { font-style: normal; color: var(--tx-3); margin-left: 6px; }
+.track li.goal { border-top: 2px dashed var(--gc); color: var(--gc); }
+.card .why { color: var(--tx-2); font-size: 15px; margin: 12px 0 0; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; align-items: start; }
+.two.one { grid-template-columns: 1fr; }
+.ba { display: flex; flex-direction: column; gap: 8px; }
+.ba p { margin: 0; }
+.vs { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--line);
+  border-radius: 10px; background: var(--bg); }
+.vs .k { width: 48px; flex: none; color: var(--tx-3); font-size: 13.5px; }
+.mini { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
+.mini .grp { color: var(--tx-2); }
+.arr { color: var(--tx-3); }
+.chip { font: 12.5px var(--mono); padding: 4px 9px; border-radius: 6px; border: 1px solid var(--gc); }
+.cap { font-size: 12.5px; color: var(--tx-3); }
+.fix { padding: 12px 16px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); }
+.fix h3 { font-size: 14px; font-weight: 500; margin: 0 0 6px; }
+.fix p { margin: 0 0 8px; font-size: 14px; }
+.fix p:last-child { margin-bottom: 0; }
+.card .again { margin: 18px 0 0; }
+@media (max-width: 900px) {
+  .two { grid-template-columns: 1fr; }
+  .track { flex-basis: 100%; }
+}
+@media (max-width: 600px) {
+  .track { white-space: normal; }
+  .track li.here i { display: block; margin: 0; }
+  .card h2 { font-size: 21px; }
+}
+
 /* Progress while a scan waits or runs. No percentage: we don't know one. */
 .ind { display: flex; justify-content: center; align-items: center; height: 8px; margin: 22px auto 0; }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--tx-2);
@@ -148,6 +186,7 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 @media (max-width: 1220px) {
   .top, .foot { margin-left: 24px; margin-right: 24px; }
   .hd, .finding, .meta { padding-left: 24px; padding-right: 24px; }
+  .card { margin-left: 24px; margin-right: 24px; }
   .stage.res { height: auto; }
   .stage { width: auto; max-width: 560px; height: auto; margin: 40px auto 0;
     padding: 0 24px; display: flex; flex-direction: column; gap: 12px; }
@@ -181,6 +220,7 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 @media (max-width: 400px) {
   .top, .foot { margin-left: 16px; margin-right: 16px; }
   .hd, .quiet, .finding, .meta { padding-left: 16px; padding-right: 16px; }
+  .card { margin-left: 16px; margin-right: 16px; padding: 18px 16px; }
   .stage { padding: 0 16px; }
   /* Only the strip heading: it can hold a long group name. */
   .hd h1.pick { font-size: 23px; }
