@@ -111,6 +111,21 @@ def handshake_strip(entry: dict[str, Any]) -> Strip | None:
     )
 
 
+def card_title(entry: dict[str, Any]) -> str:
+    """The finding card's heading: how far this endpoint is from Ready."""
+    match entry["grade"]:
+        case Grade.READY:
+            return "Ready. Nothing to change."
+        case Grade.HYBRID_PARTIAL if "X25519MLKEM768" in entry["pq_groups_accepted"]:
+            return "A preference change away from Ready."
+        case Grade.HYBRID_PARTIAL:
+            return "One group away from Ready."
+        case Grade.CLASSICAL_ONLY:
+            return "Not post-quantum yet."
+        case _:
+            return "No grade: we could not see what a browser gets."
+
+
 def grade_class(grade: str) -> str:
     """The CSS class that colours a grade, e.g. ``grade-hybrid_partial``."""
     return "grade-" + grade.lower().replace(" ", "_")
@@ -118,6 +133,7 @@ def grade_class(grade: str) -> str:
 
 templates.env.filters["code"] = code
 templates.env.globals["grade_class"] = grade_class
+templates.env.globals["card_title"] = card_title
 templates.env.globals["handshake_strip"] = handshake_strip
 templates.env.globals["tls_advice"] = report.tls_advice
 templates.env.globals["cert_advice"] = report.cert_advice

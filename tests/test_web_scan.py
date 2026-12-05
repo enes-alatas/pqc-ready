@@ -414,7 +414,7 @@ def finished(entry: dict[str, Any]) -> Iterator[tuple[TestClient, str]]:
 
     with client_for(Scanner(done, resolve=resolver())) as c:
         url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
-        wait_for(c, url, "Why it matters")
+        wait_for(c, url, "What to do")
         yield c, url
 
 
@@ -546,6 +546,74 @@ def test_strip_escapes_server_text() -> None:
         page = c.get(url).text
     assert "<img src=x>" not in page
     assert "&lt;img src=x&gt;" in page
+
+
+@pytest.mark.parametrize(
+    ("grade", "group", "accepted", "title", "caption"),
+    [
+        ("Ready", "X25519MLKEM768", ["X25519MLKEM768"],
+         "Ready. Nothing to change.", None),
+        ("Hybrid partial", "X25519", ["X25519MLKEM768"],
+         "A preference change away from Ready.",
+         "Only the server&#39;s preference changes."),
+        ("Hybrid partial", "X25519", ["SecP256r1MLKEM768"],
+         "One group away from Ready.",
+         "The server has to accept the hybrid before it can pick it."),
+        ("Classical only", "X25519", [], "Not post-quantum yet.",
+         "The server has to accept the hybrid before it can pick it."),
+    ],
+)  # fmt: skip
+def test_finding_card_says_how_far_from_ready_and_compares_today_with_ready(
+    grade: str, group: str, accepted: list[str], title: str, caption: str | None
+) -> None:
+    entry = tls_json(grade, t1_preferred=t1(group), pq_groups_accepted=accepted)
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert f'<h2 id="card-title">{title}</h2>' in page
+    here = re.findall(r'<li class="grade-[a-z_]+ here">([^<]+)', page)
+    assert [h.strip() for h in here] == [grade]
+    # Ready is the goal on the track unless the endpoint is already there.
+    assert (' goal">Ready' in page) == (grade != "Ready")
+    rows = re.findall(r'<p class="vs"><span class="k">(\w+)</span>.*?</p>', page)
+    if caption is None:
+        assert rows == []
+        return
+    assert rows == ["Today", "Ready"]
+    assert f'<span class="chip {grade_class(grade)}">{group}</span>' in page
+    assert '<span class="chip grade-ready">X25519MLKEM768</span>' in page
+    assert caption in page
+
+
+def test_comparison_shows_the_whole_offer_so_the_pick_is_in_it() -> None:
+    # A P-384 server picks a group outside the first two we offered (#94 S1).
+    t = t1("secp384r1") | {"offered": "X25519MLKEM768:X25519:secp256r1:secp384r1"}
+    with finished(tls_json("Classical only", t1_preferred=t)) as (c, url):
+        page = c.get(url).text
+    rows = re.findall(r'<p class="vs">(.*?)</p>', page)
+    assert len(rows) == 2
+    for row in rows:
+        groups = re.findall(r'<span class="grp">([^<]+)</span>', row)
+        assert groups == ["X25519MLKEM768", "X25519", "secp256r1", "secp384r1"]
+    assert '<span class="chip grade-classical_only">secp384r1</span>' in rows[0]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        tls_json("Could not test", t1_preferred=t1(None, completed=False)),
+        tls_json("Classical only", t1_preferred=t1(None, completed=False)),
+    ],
+)
+def test_no_comparison_without_an_observed_choice(entry: dict[str, Any]) -> None:
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert 'class="vs"' not in page
+    # The fix is still there, in full.
+    for fix in report.tls_advice(entry)[1]:
+        assert str(code(fix)) in page
+    if entry["grade"] == "Could not test":
+        assert '<ol class="track"' not in page
+        assert "No grade: we could not see what a browser gets." in page
 
 
 def test_advice_code_is_escaped_then_marked_up() -> None:
