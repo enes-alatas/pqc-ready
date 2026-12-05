@@ -137,6 +137,7 @@ templates.env.globals["card_title"] = card_title
 templates.env.globals["handshake_strip"] = handshake_strip
 templates.env.globals["tls_advice"] = report.tls_advice
 templates.env.globals["cert_advice"] = report.cert_advice
+templates.env.globals["tls_finding"] = report.tls_finding
 
 #: Only this app's own files: no third-party scripts, styles, fonts or
 #: frames, no inline script or style, and no embedding in other sites.

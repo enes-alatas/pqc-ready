@@ -134,6 +134,14 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 .cap { font-size: 12.5px; color: var(--tx-3); }
 .fix { padding: 12px 16px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); }
 .fix h3 { font-size: 14px; font-weight: 500; margin: 0 0 6px; }
+.fix .fh { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.fix .cps { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.fix .cps[hidden] { display: none; }
+.fix .copy { font: inherit; font-size: 12.5px; color: var(--tx-2); background: none; cursor: pointer;
+  border: 1px solid var(--line-2); border-radius: 6px; padding: 2px 10px; white-space: nowrap; }
+.fix .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.fix .copy:hover { color: var(--tx); }
+.fix .copy:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
 .fix p { margin: 0 0 8px; font-size: 14px; }
 .fix p:last-child { margin-bottom: 0; }
 .card .again { margin: 18px 0 0; }
