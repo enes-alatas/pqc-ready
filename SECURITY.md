@@ -15,7 +15,7 @@ Use GitHub's private vulnerability reporting: open the repository's
 **Security** tab and choose **Report a vulnerability**. Please do not open a
 public issue for anything exploitable.
 
-Two kinds of problem count as vulnerabilities here:
+Three kinds of problem count as vulnerabilities here:
 
 - the web app can be made to connect to an address that is not globally
   routable (server-side request forgery: loopback, private, link-local or
