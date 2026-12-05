@@ -7,6 +7,9 @@ ADR for it instead (`docs/adr/`).*
 
 - **PR-only.** Every change lands through a PR with CI green and the
   maintainer's approval. Only the maintainer merges.
+- **One open PR at a time.** Open the next PR only after the previous one
+  is merged or closed. The one exception is a docs-only PR whose files no
+  open PR touches.
 - **Rebase and merge only.** Commits land verbatim, with no squash or merge
   commits.
 - **Atomic commits.** Each commit is one logical change, is a valid
