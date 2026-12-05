@@ -97,6 +97,23 @@ _TLS_FIX = {
     ),
 }
 
+# Hybrid partial when the server refused X25519MLKEM768, the only hybrid in
+# T1 (METHODOLOGY §2.1): preferring is not enough, it has to be enabled.
+_TLS_OTHER_HYBRID_WHY = (
+    "The server can do post-quantum key exchange, but only with {groups}. "
+    "Our browser-like test, like current Chrome and Firefox, offers "
+    "`X25519MLKEM768` as its hybrid, so the server picked a classical group. "
+    "Most clients still get classical key exchange. " + _HNDL
+)
+_TLS_OTHER_HYBRID_FIX = (
+    "Add the hybrid group `X25519MLKEM768` at the front of the server's "
+    "current key exchange group list, and keep the groups already there, "
+    "including the hybrids it accepts now. It needs TLS 1.3 and a TLS library that "
+    "supports it, such as OpenSSL 3.5 or later. In nginx, for example: "
+    "`ssl_ecdh_curve X25519MLKEM768:<your current list>;`. Many CDNs can "
+    "enable it for you."
+)
+
 _TLS_PREFERENCE_UNKNOWN_WHY = (
     "The server accepts a hybrid post-quantum group, but our browser-like "
     "test did not complete, so we cannot tell what a normal client gets. "
@@ -300,6 +317,13 @@ def tls_advice(r: Mapping[str, Any]) -> tuple[str, list[str]]:
     why, fixes = _TLS_WHY[grade], [_TLS_FIX[grade]]
     if grade == "Could not test" and r["pq_groups_accepted"]:
         why, fixes = _TLS_PREFERENCE_UNKNOWN_WHY, [_TLS_PREFERENCE_UNKNOWN_FIX]
+    accepted = r["pq_groups_accepted"]
+    if grade == "Hybrid partial" and accepted and "X25519MLKEM768" not in accepted:
+        groups = " and ".join(f"`{g}`" for g in accepted)
+        why, fixes = (
+            _TLS_OTHER_HYBRID_WHY.format(groups=groups),
+            [_TLS_OTHER_HYBRID_FIX],
+        )
     completed = [r["t1_preferred"], r["t3_baseline"]]
     protocols = {h["protocol"] for h in completed if h["completed"]}
     if grade == "Classical only" and protocols == {"TLSv1.2"}:
