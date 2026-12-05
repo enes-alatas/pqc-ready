@@ -81,3 +81,11 @@ svg.w line { stroke: var(--line-2); stroke-width: 1; }
   border-top: 1px solid var(--line); font-size: 13px; color: var(--tx-3);
   display: flex; justify-content: space-between; }
 .foot a { color: var(--tx-3); }
+
+/* Scan status and messages */
+.lead { color: var(--tx-2); font-size: 16px; max-width: 640px; margin: 14px auto 0; }
+.muted { color: var(--tx-3); } .small { font-size: 13px; }
+.hd .btn { margin-top: 28px; text-decoration: none; }
+.btn.ghost { background: transparent; color: var(--tx); border: 1px solid var(--line-2); }
+.grade-ready { color: var(--ready); } .grade-hybrid_partial { color: var(--hybrid); }
+.grade-classical_only { color: var(--classic); } .grade-could_not_test { color: var(--untested); }

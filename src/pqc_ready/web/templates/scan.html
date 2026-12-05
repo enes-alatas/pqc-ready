@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% set endpoint = job.target.host ~ ":" ~ job.target.port %}
+{% block title %}{{ endpoint }} · pqc-ready{% endblock %}
+{% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% block main %}
+<section class="hd">
+  <div class="lb">{{ endpoint }}</div>
+  {% if job.status == Status.WAITING %}
+    <h1>Waiting to scan</h1>
+    <p class="lead">You are number {{ place }} in line. This page updates by itself.</p>
+  {% elif job.status == Status.RUNNING %}
+    <h1>Scanning</h1>
+    <p class="lead">Running real TLS handshakes{% if job.address %} with {{ job.address }}{% endif %}. This takes a few seconds; the page updates by itself.</p>
+  {% elif job.status == Status.DONE %}
+    {% set g = job.result.graded %}
+    <h1 class="grade-{{ g.grade.name | lower }}">{{ g.grade }}</h1>
+    <p class="lead">{{ g.basis }}</p>
+    <p class="muted small">Connected to {{ job.address }} · domain ownership not verified</p>
+  {% else %}
+    <h1>Not scanned</h1>
+    <p class="lead">{{ job.reason }}</p>
+  {% endif %}
+  {% if job.finished %}<p><a class="btn ghost" href="/">Scan another domain</a></p>{% endif %}
+</section>
+{% endblock %}

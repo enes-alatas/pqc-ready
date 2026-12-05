@@ -95,8 +95,23 @@ class SshResult:
     graded: Graded
 
 
-def scan_tls(target: Target, *, openssl: str, timeout: float) -> TlsResult:
-    probe = tls.probe_tls(target.host, target.port, openssl=openssl, timeout=timeout)
+def scan_tls(
+    target: Target, *, openssl: str, timeout: float, address: str | None = None
+) -> TlsResult:
+    """Probe and grade ``target``; connect to ``address`` if given.
+
+    With ``address``, the handshakes go to that IP with SNI set to the
+    target's name, so a caller that has checked the address (the web app,
+    METHODOLOGY.md §5) connects to exactly what it checked.
+    """
+    probe = tls.probe_tls(
+        address or target.host,
+        target.port,
+        # No SNI for an IP literal (RFC 6066 §3), as without ``address``.
+        servername=target.host if address and not tls.is_ip(target.host) else None,
+        openssl=openssl,
+        timeout=timeout,
+    )
     certificates = []
     if probe.baseline.completed:
         for pem in cert.split_chain(probe.baseline.raw):
