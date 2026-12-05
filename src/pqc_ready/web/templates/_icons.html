@@ -1,0 +1,7 @@
+{#- Grade icons, shared by the start page and the finished scan page. -#}
+{%- macro icon(kind) -%}
+{%- if kind == "ready" -%}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>
+{%- elif kind == "hybrid" -%}<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>
+{%- else -%}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>
+{%- endif -%}
+{%- endmacro -%}

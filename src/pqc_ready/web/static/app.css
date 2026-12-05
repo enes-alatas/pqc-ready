@@ -20,7 +20,7 @@ html { font-family: var(--sans); color: var(--tx); background: var(--bg);
 body { margin: 0; font-size: 15px; line-height: 1.6; }
 a { color: var(--tx); text-decoration: underline; text-decoration-color: var(--line-2);
   text-underline-offset: 3px; }
-ul { list-style: none; margin: 0; padding: 0; }
+ul, ol { list-style: none; margin: 0; padding: 0; }
 .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 .top { display: flex; align-items: center; justify-content: space-between;
@@ -35,14 +35,15 @@ ul { list-style: none; margin: 0; padding: 0; }
 
 .hd { text-align: center; padding: 60px 0 0; }
 .hd .lb { font-family: var(--mono); font-size: 12.5px; color: var(--tx-3); letter-spacing: .01em; }
-.hd h1 { font-size: 34px; font-weight: 450; letter-spacing: -.03em; line-height: 1.15; margin: 12px 0 0; }
+.hd h1 { font-size: 34px; font-weight: 450; letter-spacing: -.03em; line-height: 1.15; margin: 12px 0 0;
+  overflow-wrap: anywhere; }
 
 /* The handshake strip: offers | domain | outcomes, one wire through the middle. */
 .stage { position: relative; width: var(--col); height: 200px; margin: 52px auto 0; }
 .t { position: absolute; top: 0; font-size: 13px; color: var(--tx-3); }
 .t-left { left: 14px; } .t-right { left: 814px; }
 svg.w { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-svg.w line { stroke: var(--line-2); stroke-width: 1; }
+svg.w line, svg.w polyline { stroke: var(--line-2); stroke-width: 1; fill: none; }
 .side { position: absolute; top: 0; width: 360px; height: 100%; }
 .side.left { left: 0; } .side.right { left: 800px; }
 .row { position: absolute; left: 0; right: 0; height: 44px; display: flex;
@@ -72,6 +73,7 @@ svg.w line { stroke: var(--line-2); stroke-width: 1; }
 .btn { display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 8px;
   padding: 10px 18px; font: inherit; font-size: 14px; font-weight: 500;
   background: var(--tx); color: #000; white-space: nowrap; cursor: pointer; }
+.btn { text-decoration: none; }
 .btn:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
 
 .quiet { text-align: center; font-size: 13px; color: var(--tx-3); margin: 48px 0 0; }
@@ -122,13 +124,30 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
   .busy::after { left: 0; width: 100%; background: var(--tx-3); }
 }
 .btn.ghost { background: transparent; color: var(--tx); border: 1px solid var(--line-2); }
-.grade-ready { color: var(--ready); } .grade-hybrid_partial { color: var(--hybrid); }
-.grade-classical_only { color: var(--classic); } .grade-could_not_test { color: var(--untested); }
+.grade-ready { --gc: var(--ready); } .grade-hybrid_partial { --gc: var(--hybrid); }
+.grade-classical_only { --gc: var(--classic); } .grade-could_not_test { --gc: var(--untested); }
+.grade-ready, .grade-hybrid_partial, .grade-classical_only, .grade-could_not_test { color: var(--gc); }
+
+/* The finished scan's strip: the T1 offer, the endpoint, the grade. */
+.stage.res { height: 250px; }
+.r3 { top: 194px; }
+.row.on { border-color: var(--gc); background: var(--s1); }
+.row.on .grp, .row.on .kind { color: inherit; }
+.side.right .row.on { color: var(--tx); }
+.side.right .row.off { opacity: .35; }
+/* A long host name wraps and the box grows down from its fixed top. */
+.mid.box { flex-direction: column; align-items: stretch; justify-content: center; gap: 2px;
+  height: auto; min-height: 66px; padding: 10px 18px; color: var(--tx); border-color: var(--gc); }
+.mid.box .ep { font: 15px var(--mono); min-width: 0; overflow-wrap: anywhere; }
+.mid.box .ch { font-size: 13px; color: var(--tx-3); }
+.meta { max-width: var(--col); margin: 40px auto 0; padding-top: 0; text-align: center; }
+.meta .acts { margin-top: 16px; }
 
 /* Narrower than the desktop column: keep a side margin, stack the strip. */
 @media (max-width: 1220px) {
   .top, .foot { margin-left: 24px; margin-right: 24px; }
-  .hd, .finding { padding-left: 24px; padding-right: 24px; }
+  .hd, .finding, .meta { padding-left: 24px; padding-right: 24px; }
+  .stage.res { height: auto; }
   .stage { width: auto; max-width: 560px; height: auto; margin: 40px auto 0;
     padding: 0 24px; display: flex; flex-direction: column; gap: 12px; }
   .stage svg.w { display: none; }
@@ -160,8 +179,10 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 }
 @media (max-width: 400px) {
   .top, .foot { margin-left: 16px; margin-right: 16px; }
-  .hd, .quiet, .finding { padding-left: 16px; padding-right: 16px; }
+  .hd, .quiet, .finding, .meta { padding-left: 16px; padding-right: 16px; }
   .stage { padding: 0 16px; }
+  /* Only the strip heading: it can hold a long group name. */
+  .hd h1.pick { font-size: 23px; }
   .nav { gap: 14px; }
   /* A long outcome and its grade share a row only if they fit. */
   .row { height: auto; min-height: 44px; padding: 8px 10px; flex-wrap: wrap; gap: 2px 12px; }

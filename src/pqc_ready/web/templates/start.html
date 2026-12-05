@@ -1,7 +1,5 @@
 {% extends "base.html" %}
-{%- set icon_ready -%}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>{%- endset -%}
-{%- set icon_hybrid -%}<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>{%- endset -%}
-{%- set icon_classic -%}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>{%- endset -%}
+{% from "_icons.html" import icon %}
 {% block main %}
 <section class="hd">
   <div class="lb">a browser offers post-quantum key exchange</div>
@@ -31,9 +29,9 @@
   </form>
 
   <ul class="side right">
-    <li class="row r0"><span class="grp">the hybrid</span><span class="g ready">{{ icon_ready }} Ready</span></li>
-    <li class="row r1"><span class="grp">classical, can do hybrid</span><span class="g hybrid">{{ icon_hybrid }} Hybrid partial</span></li>
-    <li class="row r2"><span class="grp">classical, no hybrid</span><span class="g classic">{{ icon_classic }} Classical only</span></li>
+    <li class="row r0"><span class="grp">the hybrid</span><span class="g ready">{{ icon("ready") }} Ready</span></li>
+    <li class="row r1"><span class="grp">classical, can do hybrid</span><span class="g hybrid">{{ icon("hybrid") }} Hybrid partial</span></li>
+    <li class="row r2"><span class="grp">classical, no hybrid</span><span class="g classic">{{ icon("classic") }} Classical only</span></li>
   </ul>
 </section>
 
