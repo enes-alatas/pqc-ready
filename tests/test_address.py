@@ -3,10 +3,12 @@
 No network: the resolver is injected.
 """
 
+import ipaddress
 import socket
 
 import pytest
 
+from pqc_ready import address
 from pqc_ready.address import NotPublicError, refusal_reason, resolve_public
 
 # Real public addresses (well-known anycast resolvers), never connected to.
@@ -116,3 +118,41 @@ def test_resolver_failure_is_refused() -> None:
 
     with pytest.raises(NotPublicError, match="did not resolve"):
         resolve_public("example.test", fail)
+
+
+# --- IANA registries, beyond is_global (QA of #47) ----------------------------
+
+
+@pytest.mark.parametrize(
+    ("network", "name"),
+    [pytest.param(n, name, id=str(n)) for n, name in address._SPECIAL_PURPOSE],
+)
+def test_every_iana_non_global_block_is_refused(
+    network: ipaddress.IPv4Network | ipaddress.IPv6Network, name: str
+) -> None:
+    for ip in (network.network_address, network.broadcast_address):
+        assert refusal_reason(str(ip)) is not None, (ip, name)
+
+
+@pytest.mark.parametrize(
+    "address_",
+    [
+        "5f00::1",  # SRv6 SIDs; is_global says True
+        "100:0:0:1::1",  # Dummy IPv6 prefix; is_global says True
+        "192.88.99.2",  # 6a44 relay; is_global says True
+        "192.88.99.1",  # deprecated 6to4 relay anycast
+        "fec0::1",  # deprecated site-local
+        "4000::1",  # reserved by IETF, outside 2000::/3
+        "192.0.0.9",  # PCP anycast: reachable, but inside 192.0.0.0/24
+        "64:ff9b::c058:6302",  # NAT64 wrapping 192.88.99.2
+    ],
+)
+def test_addresses_is_global_lets_through_are_refused(address_: str) -> None:
+    assert refusal_reason(address_) is not None
+
+
+@pytest.mark.parametrize("host", [".", "a" * 64 + ".example", "..", "a..b"])
+def test_invalid_host_names_are_refused_not_raised(host: str) -> None:
+    # The IDNA codec rejects these before any lookup is sent.
+    with pytest.raises(NotPublicError):
+        resolve_public(host)
