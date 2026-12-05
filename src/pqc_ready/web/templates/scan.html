@@ -118,6 +118,9 @@
     <input type="hidden" name="domain" value="{{ job.target.host }}">
     <button class="btn" type="submit">Fixed it? Scan again</button>
   </form>
+  {% if again_in %}
+  <p class="soon">We scan a domain at most once every {{ minutes(scans_every) }}, so for about {{ minutes(again_in) }} more, Scan again shows this result.</p>
+  {% endif %}
   {% endif %}
   {% macro result(h) -%}
     {#- Like grading._describe: never print an unknown group. -#}

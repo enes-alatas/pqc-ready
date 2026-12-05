@@ -1,5 +1,7 @@
 """Routes and response headers for the web app."""
 
+import ipaddress
+import logging
 import os
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,7 +28,9 @@ from pqc_ready import __version__, questionnaire, report
 from pqc_ready.cli import Target, parse_target, scan_tls, to_json
 from pqc_ready.grading import Grade
 from pqc_ready.probes.tls import PQ_GROUPS, is_ip
-from pqc_ready.web.scans import Busy, Job, Scanner, Status
+from pqc_ready.web.scans import Busy, Job, Scanner, Status, TooMany
+
+log = logging.getLogger(__name__)
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
@@ -126,6 +130,12 @@ def card_title(entry: dict[str, Any]) -> str:
             return "No grade: we could not see what a browser gets."
 
 
+def minutes(seconds: int) -> str:
+    """``seconds`` as whole minutes for a sentence, rounded up: "3 minutes"."""
+    n = max(1, -(-seconds // 60))
+    return f"{n} minute{'s' if n != 1 else ''}"
+
+
 def grade_class(grade: str) -> str:
     """The CSS class that colours a grade, e.g. ``grade-hybrid_partial``."""
     return "grade-" + grade.lower().replace(" ", "_")
@@ -139,6 +149,7 @@ templates.env.globals["tls_advice"] = report.tls_advice
 templates.env.globals["cert_advice"] = report.cert_advice
 templates.env.globals["tls_finding"] = report.tls_finding
 templates.env.globals["questionnaire"] = questionnaire
+templates.env.globals["minutes"] = minutes
 
 #: Only this app's own files: no third-party scripts, styles, fonts or
 #: frames, no inline script or style, and no embedding in other sites.
@@ -202,7 +213,9 @@ def parse_domain(text: str) -> Target:
         raise ValueError("Only port 443 can be scanned here. Use the CLI for others.")
     host = target.host.rstrip(".")
     if is_ip(host):
-        return Target(host, 443)
+        # One spelling per address, so reuse sees "[2001:DB8::0001]" and
+        # "2001:db8::1" as the one target they are.
+        return Target(str(ipaddress.ip_address(host)), 443)
     if not all(c.isalnum() or c in ".-" for c in host):
         raise ValueError("Enter a domain, such as www.example.com.")
     try:
@@ -231,7 +244,13 @@ def default_scan(target: Target, address: str) -> dict[str, Any]:
 
 
 def create_app(scanner: Scanner | None = None) -> ASGIApp:
-    scans = scanner or Scanner(default_scan)
+    scans = scanner or Scanner(
+        default_scan,
+        reuse_seconds=float(os.environ.get("PQC_READY_REUSE_SECONDS", "120")),
+        per_client=int(os.environ.get("PQC_READY_SCANS_PER_HOUR", "10")),
+    )
+
+    unknown_client_warned = False
 
     async def start(request: Request) -> Response:
         return templates.TemplateResponse(request, "start.html")
@@ -240,6 +259,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
         return PlainTextResponse("ok")
 
     async def submit(request: Request) -> Response:
+        nonlocal unknown_client_warned
         form = await request.form()
         domain = form.get("domain")
         try:
@@ -251,8 +271,39 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
                 {"title": "Check the domain", "text": str(e)},
                 status_code=400,
             )
+        # One scan per target at a time, and none again for a short while:
+        # however many people ask, a site gets few handshakes from us.
+        recent = scans.recent(target)
+        if recent is not None:
+            return RedirectResponse(f"/scan/{recent.id}", status_code=303)
+        # Behind a reverse proxy, the ASGI server sets the client from the
+        # proxy's forwarding header; the app never reads that header itself.
+        # Without one (a Unix socket and no forwarding header), every such
+        # visitor shares one limit rather than having none, and we say so.
+        if request.client is None:
+            if not unknown_client_warned:
+                log.warning(
+                    "the ASGI server gives no client address, so all visitors "
+                    "share one scan limit; set up the proxy's forwarding header"
+                )
+                unknown_client_warned = True
+            client = "unknown"
+        else:
+            client = request.client.host
         try:
-            job = scans.submit(target)
+            job = scans.submit(target, client)
+        except TooMany as e:
+            return templates.TemplateResponse(
+                request,
+                "message.html",
+                {
+                    "title": "That's a lot of scans",
+                    "text": "You have started as many scans as one visitor can "
+                    f"in an hour. Please try again in {minutes(e.retry_after)}.",
+                },
+                status_code=429,
+                headers={"retry-after": str(e.retry_after)},
+            )
         except Busy:
             return templates.TemplateResponse(
                 request,
@@ -312,6 +363,8 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
             {
                 "job": job,
                 "place": scans.place(job),
+                "again_in": scans.again_in(job),
+                "scans_every": int(scans.reuse_seconds),
                 "refresh": None if job.finished else REFRESH,
                 "Status": Status,
             },
