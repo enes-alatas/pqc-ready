@@ -1,6 +1,7 @@
 """Routes and response headers for the web app."""
 
 import os
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -23,7 +24,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pqc_ready import __version__, report
 from pqc_ready.cli import Target, parse_target, scan_tls, to_json
-from pqc_ready.probes.tls import is_ip
+from pqc_ready.grading import Grade
+from pqc_ready.probes.tls import PQ_GROUPS, is_ip
 from pqc_ready.web.scans import Busy, Job, Scanner, Status
 
 HERE = Path(__file__).parent
@@ -40,7 +42,83 @@ def code(text: str) -> Markup:
     )
 
 
+@dataclass(slots=True, kw_only=True, frozen=True)
+class Offer:
+    group: str
+    hybrid: bool
+    chosen: bool
+
+
+@dataclass(slots=True, kw_only=True, frozen=True)
+class Strip:
+    """What one finished TLS scan offered in T1 and what the server picked."""
+
+    #: The heading is ``before``, the chosen group, then ``after``.
+    before: str
+    after: str
+    offers: list[Offer]
+    chosen: str
+    protocol: str
+
+    @property
+    def chosen_index(self) -> int:
+        """Where the chosen group is in the offer."""
+        return next(i for i, o in enumerate(self.offers) if o.chosen)
+
+
+def handshake_strip(entry: dict[str, Any]) -> Strip | None:
+    """The handshake strip for one TLS entry of the scan JSON.
+
+    None when there is no choice to show: the grade is Could not test, or
+    T1 did not complete with a group.
+    """
+    t1 = entry["t1_preferred"]
+    chosen = t1["group"]
+    if not (t1["completed"] and chosen):
+        return None
+    match entry["grade"]:
+        case Grade.READY:
+            before, after = "Picked the hybrid, ", "."
+        case Grade.HYBRID_PARTIAL:
+            # "the hybrid" is the one we offer in T1 (the left column); a
+            # server that accepts only other hybrids gets them by name.
+            accepted = entry["pq_groups_accepted"]
+            if not accepted:  # not a Hybrid partial grading.py would give
+                return None
+            if "X25519MLKEM768" in accepted:
+                before = "Supports the hybrid, but picked "
+            else:
+                before = f"Accepts {' and '.join(accepted)}, but picked "
+            after = "."
+        case Grade.CLASSICAL_ONLY:
+            before, after = (
+                "Picked ",
+                ", and refused every hybrid ML-KEM group we tried.",
+            )
+        case _:
+            return None
+    groups = [g.removeprefix("*") for g in t1["offered"].split(":")]
+    if chosen not in groups:  # a server that answers with a group we never offered
+        return None
+    return Strip(
+        before=before,
+        after=after,
+        offers=[
+            Offer(group=g, hybrid=g in PQ_GROUPS, chosen=g == chosen) for g in groups
+        ],
+        chosen=chosen,
+        protocol=(t1["protocol"] or "").replace("TLSv", "TLS "),
+    )
+
+
+def grade_class(grade: str) -> str:
+    """The CSS class that colours a grade, e.g. ``grade-hybrid_partial``."""
+    return "grade-" + grade.lower().replace(" ", "_")
+
+
 templates.env.filters["code"] = code
+templates.env.globals["grade_class"] = grade_class
+templates.env.globals["handshake_strip"] = handshake_strip
 templates.env.globals["tls_advice"] = report.tls_advice
 templates.env.globals["cert_advice"] = report.cert_advice
 

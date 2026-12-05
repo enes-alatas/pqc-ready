@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% set endpoint = job.target.host ~ ":" ~ job.target.port %}
 {% block title %}{{ endpoint }} · pqc-ready{% endblock %}
 {% block head %}{% if refresh %}
@@ -21,23 +22,54 @@
     <p class="lead">Looking up {{ job.target.host }}. The page updates by itself.</p>
     {% endif %}
   {% elif job.status == Status.DONE %}
-    {% set s = job.result %}{% set r = s.tls[0] %}
-    <h1 class="grade-{{ r.grade | lower | replace(' ', '_') }}">{{ r.grade }}</h1>
-    <p class="lead">{{ r.basis }}</p>
-    <p class="muted small">Scanned {{ s.scanned }} from {{ s.from }} · connected to {{ job.address }} · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
+    {% set s = job.result %}{% set r = s.tls[0] %}{% set strip = handshake_strip(r) %}
+    {% if strip %}
+    <h1 class="pick">{{ strip.before }}<span class="{{ grade_class(r.grade) }}">{{ strip.chosen }}</span>{{ strip.after }}</h1>
+    {% else %}
+    <h1 class="{{ grade_class(r.grade) }}">{{ r.grade }}</h1>
+    {% endif %}
+    <p class="lead">{% if strip %}<span class="{{ grade_class(r.grade) }}">{{ r.grade }}.</span> {% endif %}{{ r.basis }}</p>
   {% else %}
     <h1>Not scanned</h1>
     <p class="lead">{{ job.reason }}</p>
   {% endif %}
-  {% if job.status == Status.DONE %}
+  {% if job.finished and job.status != Status.DONE %}<p><a class="btn ghost" href="/">Scan another domain</a></p>{% endif %}
+</section>
+{% if job.status == Status.DONE %}
+{% if strip %}
+<section class="stage res" aria-label="The handshake we ran">
+  <div class="t t-left">We offered, like a browser</div>
+  <div class="t t-right">Your server picked</div>
+  {#- Wires from the chosen offer and from the grade's row to the box. Row i is centred at 60 + 52i. -#}
+  {% set left_y = 60 + 52 * strip.chosen_index %}{% set right_y = 60 + 52 * ["Ready", "Hybrid partial", "Classical only"].index(r.grade) %}
+  <svg class="w" aria-hidden="true">
+    <polyline points="360,{{ left_y }} 395,{{ left_y }} 395,112 430,112"/>
+    <polyline points="730,112 765,112 765,{{ right_y }} 800,{{ right_y }}"/>
+  </svg>
+  <ol class="side left">
+    {% for o in strip.offers %}
+    <li class="row r{{ loop.index0 }}{{ ' on ' ~ grade_class(r.grade) if o.chosen }}"><span class="grp{{ ' hit' if o.hybrid }}">{{ o.group }}</span><span class="kind">{{ "chosen" if o.chosen else ("hybrid post-quantum" if o.hybrid else "classical") }}</span></li>
+    {% endfor %}
+  </ol>
+  <div class="mid box {{ grade_class(r.grade) }}">
+    <div class="ep">{{ endpoint }}</div>
+    <div class="ch">{{ strip.protocol }} · chose <span class="{{ grade_class(r.grade) }}">{{ strip.chosen }}</span></div>
+  </div>
+  <ul class="side right">
+    {% for grade, kind, label in [("Ready", "ready", "the hybrid"), ("Hybrid partial", "hybrid", "classical, can do hybrid"), ("Classical only", "classic", "classical, no hybrid")] %}
+    <li class="row r{{ loop.index0 }}{{ ' on ' ~ grade_class(grade) if grade == r.grade else ' off' }}"><span class="grp">{{ label }}</span><span class="g {{ kind }}">{{ icon(kind) }} {{ grade }}{% if grade == r.grade %}<span class="vh"> (this server)</span>{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<section class="meta">
+  <p class="muted small">Scanned {{ s.scanned }} from {{ s.from }} · connected to {{ job.address }} · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
   <p class="acts">
-    <a class="btn ghost" href="/scan/{{ job.id }}.md" download>Markdown report</a>
+    <a class="btn ghost" href="/scan/{{ job.id }}.md" download>Markdown <span class="muted">· for agents</span></a>
     <a class="btn ghost" href="/scan/{{ job.id }}.json" download>JSON</a>
     <a class="btn ghost" href="/">Scan another domain</a>
   </p>
-  {% elif job.finished %}<p><a class="btn ghost" href="/">Scan another domain</a></p>{% endif %}
 </section>
-{% if job.status == Status.DONE %}
 {% set why, fixes = tls_advice(r) %}
 <section class="finding">
   <h2>Why it matters</h2>

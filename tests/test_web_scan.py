@@ -20,8 +20,15 @@ from test_report import tls as tls_json
 from pqc_ready import report
 from pqc_ready.address import NotPublicError
 from pqc_ready.cli import Target, TlsResult, scan_tls
+from pqc_ready.probes.tls import T1_GROUPS
 from pqc_ready.web import create_app
-from pqc_ready.web.app import code, default_scan, parse_domain
+from pqc_ready.web.app import (
+    code,
+    default_scan,
+    grade_class,
+    handshake_strip,
+    parse_domain,
+)
 from pqc_ready.web.scans import Scanner
 
 
@@ -426,6 +433,119 @@ def test_finished_page_says_why_and_what_to_do_as_the_report_does(grade: str) ->
         assert "Scanned 2026-12-04 22:00 UTC from this machine" in page
         assert "OpenSSL 3.5.9" in page
         assert ("Fixed it? Scan again" in page) == (grade != "Ready")
+
+
+def t1(group: str | None, completed: bool = True) -> dict[str, Any]:
+    """A T1 handshake with the real T1 offer."""
+    return {"offered": T1_GROUPS, "completed": completed, "protocol": "TLSv1.3",
+            "group": group, "error": None if completed else "refused"}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("grade", "group", "heading", "chosen_row"),
+    [
+        ("Ready", "X25519MLKEM768", "Picked the hybrid, X25519MLKEM768.", 0),
+        ("Hybrid partial", "X25519", "Supports the hybrid, but picked X25519.", 1),
+        (
+            "Classical only",
+            "secp256r1",
+            "Picked secp256r1, and refused every hybrid ML-KEM group we tried.",
+            2,
+        ),
+    ],
+)
+def test_finished_page_shows_what_we_offered_and_what_the_server_picked(
+    grade: str, group: str, heading: str, chosen_row: int
+) -> None:
+    accepted = ["X25519MLKEM768"] if grade != "Classical only" else []
+    entry = tls_json(grade, t1_preferred=t1(group), pq_groups_accepted=accepted)
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    h1 = re.search(r'<h1 class="pick">(.*?)</h1>', page, re.S)
+    assert h1 is not None
+    assert re.sub(r"<[^>]+>", "", h1[1]) == heading
+    offer = re.search(r'<ol class="side left">(.*?)</ol>', page, re.S)
+    assert offer is not None
+    rows = re.findall(
+        r'<li class="row r(\d)([^"]*)"><span class="grp[^"]*">([^<]+)</span>'
+        r'<span class="kind">([^<]+)</span>',
+        offer[1],
+    )
+    # Every group of the real T1 offer, in order, the chosen one marked.
+    assert [r[2] for r in rows] == [
+        "X25519MLKEM768",
+        "X25519",
+        "secp256r1",
+        "secp384r1",
+    ]
+    kinds = ["hybrid post-quantum", "classical", "classical", "classical"]
+    kinds[chosen_row] = "chosen"
+    assert [r[3] for r in rows] == kinds
+    assert [" on " in r[1] for r in rows] == [i == chosen_row for i in range(4)]
+    assert f'TLS 1.3 · chose <span class="{grade_class(grade)}">{group}</span>' in page
+    # The grade's row is highlighted and says so in words.
+    right = re.search(r'<ul class="side right">(.*?)</ul>', page, re.S)
+    assert right is not None
+    on = re.findall(r'<li class="row r\d on [^"]*">.*?</li>', right[1], re.S)
+    assert len(on) == 1
+    assert f'{grade}<span class="vh"> (this server)</span>' in on[0]
+    assert right[1].count(" off") == 2
+
+
+@pytest.mark.parametrize(
+    ("accepted", "heading"),
+    [
+        (
+            ["SecP256r1MLKEM768"],
+            "Accepts SecP256r1MLKEM768, but picked X25519.",
+        ),
+        (
+            ["SecP256r1MLKEM768", "SecP384r1MLKEM1024"],
+            "Accepts SecP256r1MLKEM768 and SecP384r1MLKEM1024, but picked X25519.",
+        ),
+    ],
+)
+def test_hybrid_partial_names_the_hybrids_when_ours_was_refused(
+    accepted: list[str], heading: str
+) -> None:
+    # "the hybrid" would read as X25519MLKEM768, the one T2 saw refused.
+    entry = tls_json(
+        "Hybrid partial", t1_preferred=t1("X25519"), pq_groups_accepted=accepted
+    )
+    strip = handshake_strip(entry)
+    assert strip is not None
+    assert strip.before + strip.chosen + strip.after == heading
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        tls_json("Could not test", t1_preferred=t1(None, completed=False)),
+        # Classical only from T3 alone: T1 failed, so there is no choice to show.
+        tls_json("Classical only", t1_preferred=t1(None, completed=False)),
+        # A group we never offered: we don't draw a choice we can't place.
+        tls_json(
+            "Hybrid partial",
+            t1_preferred=t1("ffdhe2048"),
+            pq_groups_accepted=["X25519MLKEM768"],
+        ),
+    ],
+)
+def test_no_strip_without_an_observed_choice(entry: dict[str, Any]) -> None:
+    assert handshake_strip(entry) is None
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert 'class="stage res"' not in page
+    assert f'<h1 class="grade-{entry["grade"].lower().replace(" ", "_")}">' in page
+
+
+def test_strip_escapes_server_text() -> None:
+    hostile = "<img src=x>"
+    t = t1(hostile) | {"offered": f"X25519MLKEM768:{hostile}"}
+    with finished(tls_json("Classical only", t1_preferred=t)) as (c, url):
+        page = c.get(url).text
+    assert "<img src=x>" not in page
+    assert "&lt;img src=x&gt;" in page
 
 
 def test_advice_code_is_escaped_then_marked_up() -> None:
