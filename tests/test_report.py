@@ -337,3 +337,32 @@ def test_ipv6_recheck_command_parses_back_to_the_target() -> None:
 def test_no_recheck_command_for_a_target_a_shell_would_misread(endpoint: str) -> None:
     md = report.render(scan([tls("Classical only", endpoint=endpoint)]))
     assert "Check the fix" not in md
+
+
+@pytest.mark.parametrize(
+    "accepted", [["SecP256r1MLKEM768"], ["SecP256r1MLKEM768", "SecP384r1MLKEM1024"]]
+)
+def test_hybrid_partial_without_our_hybrid_says_to_enable_it(
+    accepted: list[str],
+) -> None:
+    # T2 refused X25519MLKEM768, the only hybrid in T1: preferring it can't
+    # help, the server has to enable it first (#90).
+    why, fixes = report.tls_advice(tls("Hybrid partial", pq_groups_accepted=accepted))
+    assert "only with " + " and ".join(f"`{g}`" for g in accepted) + ". " in why
+    assert fixes == [report._TLS_OTHER_HYBRID_FIX]
+    # Add, don't replace: a new list without them would drop the hybrids
+    # the server already accepts (review of #91).
+    assert fixes[0].startswith(
+        "Add the hybrid group `X25519MLKEM768` at the front of the server's "
+        "current key exchange group list, and keep the groups already there"
+    )
+    assert "`ssl_ecdh_curve X25519MLKEM768:<your current list>;`" in fixes[0]
+
+
+def test_hybrid_partial_with_our_hybrid_says_to_prefer_it() -> None:
+    entry = tls(
+        "Hybrid partial", pq_groups_accepted=["X25519MLKEM768", "SecP256r1MLKEM768"]
+    )
+    why, fixes = report.tls_advice(entry)
+    assert why == report._TLS_WHY["Hybrid partial"]
+    assert fixes == [report._TLS_FIX["Hybrid partial"]]
