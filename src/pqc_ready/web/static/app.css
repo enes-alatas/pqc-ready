@@ -271,3 +271,20 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 @media (max-width: 400px) {
   .qs { padding-left: 16px; padding-right: 16px; }
 }
+
+/* The three handshakes behind the grade (METHODOLOGY §2.1). */
+.card .hs { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 12px; }
+.card .hs summary { cursor: pointer; font-size: 14px; color: var(--tx-2); width: fit-content;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
+.card .hs summary:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
+.card .hs .hsb { margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; }
+.card .hs h3 { font: 500 13px var(--mono); margin: 0 0 4px; }
+.card .hs p { margin: 4px 0 0; font-size: 13.5px; color: var(--tx); overflow-wrap: anywhere; }
+.card .hs p.why { color: var(--tx-3); margin: 0 0 6px; }
+.card .hs .k { display: inline-block; min-width: 96px; color: var(--tx-3); }
+.card .hs .ok, .card .hs .no { color: var(--tx-2); }
+.card .hs .src { margin-top: 12px; font-size: 12.5px; color: var(--tx-3); }
+.card .hs .src a { color: var(--tx-2); }
+@media (max-width: 600px) {
+  .card .hs .k { display: block; min-width: 0; }
+}
