@@ -159,7 +159,7 @@ def handshake(
     """
     connect = f"[{host}]:{port}" if _is_ipv6(host) else f"{host}:{port}"
     cmd = [openssl, "s_client", "-connect", connect, "-groups", groups]
-    if sni := servername or (None if _is_ip(host) else host):
+    if sni := servername or (None if is_ip(host) else host):
         cmd += ["-servername", sni]
     else:
         cmd.append("-noservername")
@@ -188,7 +188,7 @@ def handshake(
     return parse_s_client(proc.stdout + proc.stderr, groups)
 
 
-def _is_ip(host: str) -> bool:
+def is_ip(host: str) -> bool:
     try:
         ipaddress.ip_address(host)
     except ValueError:
@@ -197,7 +197,7 @@ def _is_ip(host: str) -> bool:
 
 
 def _is_ipv6(host: str) -> bool:
-    return _is_ip(host) and ":" in host
+    return is_ip(host) and ":" in host
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

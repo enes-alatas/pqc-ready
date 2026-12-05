@@ -7,6 +7,7 @@
 <title>{% block title %}pqc-ready: post-quantum readiness check{% endblock %}</title>
 <meta name="description" content="Checks whether your server picks post-quantum key exchange when a browser offers it.">
 <link rel="preload" href="{{ url_for('static', path='/fonts/Geist-Regular.woff2').path }}" as="font" type="font/woff2" crossorigin>
+{% block head %}{% endblock %}
 <link rel="stylesheet" href="{{ url_for('static', path='/app.css').path }}">
 </head>
 <body>
