@@ -1,5 +1,6 @@
 """Tests for scanning from the web app (pqc_ready.web.scans and /scan)."""
 
+import html
 import re
 import threading
 import time
@@ -361,7 +362,8 @@ def test_progress_script_is_served_and_the_page_has_no_inline_script(
         url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
         page = wait_for(c, url, "Scanning")
         assert re.findall(r"<script[^>]*>", page) == [
-            '<script src="/static/scan.js" defer>'
+            '<script src="/static/scan.js" defer>',
+            '<script src="/static/copy.js" defer>',
         ]
         assert " style=" not in page
         assert "<style" not in page
@@ -614,6 +616,71 @@ def test_no_comparison_without_an_observed_choice(entry: dict[str, Any]) -> None
     if entry["grade"] == "Could not test":
         assert '<ol class="track"' not in page
         assert "No grade: we could not see what a browser gets." in page
+
+
+def copied(page: str, name: str) -> str:
+    found = re.search(rf'<pre id="copy-{name}" hidden>(.*?)</pre>', page, re.S)
+    assert found
+    return html.unescape(found.group(1))
+
+
+@pytest.mark.parametrize(
+    "grade", ["Hybrid partial", "Classical only", "Could not test"]
+)
+def test_fix_box_copies_the_fix_and_the_finding_for_an_agent(grade: str) -> None:
+    entry = tls_json(grade, t1_preferred=t1("X25519"))
+    entry["endpoint"] = "www.example.test:443"  # as finished() scans it
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+        md = c.get(url + ".md").text
+    # Hidden until copy.js finds a clipboard it can use.
+    assert '<span class="cps" hidden>' in page
+    assert (
+        '<button class="copy" type="button" data-copy="copy-fix">Copy</button>' in page
+    )
+    assert (
+        '<button class="copy" type="button" data-copy="copy-agent">'
+        "Copy for an AI agent</button>"
+    ) in page
+    fixes = report.tls_advice(entry)[1]
+    # As the report writes it: `backticks` still mark the code.
+    assert copied(page, "fix") == "\n\n".join(fixes)
+    # The agent text is this endpoint's finding, as the .md download has it.
+    agent = copied(page, "agent")
+    assert agent == report.tls_finding(entry)
+    assert agent.startswith(f"### TLS www\\.example.test:443: {grade}\n")
+    assert agent in md
+    assert "pqc-ready scan" in agent
+
+
+def test_ready_has_nothing_to_copy() -> None:
+    entry = tls_json("Ready", t1_preferred=t1("X25519MLKEM768"))
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert 'class="cps"' not in page
+    assert 'id="copy-' not in page
+
+
+def test_copied_text_is_escaped_in_the_page() -> None:
+    hostile = "</pre><img src=x>"
+    entry = tls_json("Classical only", t1_preferred=t1("X25519"))
+    entry["basis"] = hostile
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert "<img src=x>" not in page
+    # The report's own Markdown escaping, then the page's HTML escaping.
+    assert r"\</pre\>\<img src=x\>" in copied(page, "agent")
+
+
+def test_copy_script_is_static_and_waits_for_a_clipboard() -> None:
+    with client_for(Scanner(FakeScan(), resolve=resolver())) as c:
+        js = c.get("/static/copy.js")
+    assert js.status_code == 200
+    assert "javascript" in js.headers["content-type"]
+    assert "navigator.clipboard.writeText(source.textContent)" in js.text
+    assert "if (!navigator.clipboard || !window.isSecureContext) return;" in js.text
+    # One document listener, so a card that scan.js adds later works too.
+    assert 'document.addEventListener("click"' in js.text
 
 
 def test_advice_code_is_escaped_then_marked_up() -> None:

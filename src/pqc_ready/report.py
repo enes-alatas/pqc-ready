@@ -331,6 +331,11 @@ def tls_advice(r: Mapping[str, Any]) -> tuple[str, list[str]]:
     return why, fixes
 
 
+def tls_finding(r: Mapping[str, Any]) -> str:
+    """One TLS endpoint's finding, exactly as the Markdown report writes it."""
+    return "\n".join(_tls_finding(r))
+
+
 def cert_advice(certs: Sequence[Mapping[str, Any]]) -> list[str]:
     """What to do about each flagged certificate, numbered as in the chain."""
     return [

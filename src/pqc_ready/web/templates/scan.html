@@ -5,7 +5,9 @@
 {% block head %}{% if refresh %}
 <noscript><meta http-equiv="refresh" content="{{ refresh }}"></noscript>
 <script src="{{ url_for('static', path='/scan.js').path }}" defer></script>
-{% endif %}{% endblock %}
+{% endif %}
+<script src="{{ url_for('static', path='/copy.js').path }}" defer></script>
+{% endblock %}
 {% block main %}
 <section class="hd" id="status" aria-live="polite"{% if refresh %} data-poll="{{ refresh * 1000 }}"{% endif %}>
   <div class="lb">{{ endpoint }}</div>
@@ -94,8 +96,21 @@
     </div>
     {% endif %}
     <div class="fix">
-      <h3>What to do</h3>
+      <div class="fh">
+        <h3>What to do</h3>
+        {% if r.grade != "Ready" %}
+        <span class="cps" hidden>
+          <button class="copy" type="button" data-copy="copy-fix">Copy</button>
+          <button class="copy" type="button" data-copy="copy-agent">Copy for an AI agent</button>
+          <span class="said" role="status"></span>
+        </span>
+        {% endif %}
+      </div>
       {% for fix in fixes %}<p>{{ fix | code }}</p>{% endfor %}
+      {% if r.grade != "Ready" %}
+      <pre id="copy-fix" hidden>{{ fixes | join("\n\n") }}</pre>
+      <pre id="copy-agent" hidden>{{ tls_finding(r) }}</pre>
+      {% endif %}
     </div>
   </div>
   {% if r.grade != "Ready" %}
