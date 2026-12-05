@@ -1,6 +1,7 @@
 """Tests for the Markdown report (pqc_ready.report)."""
 
 import re
+import shlex
 from collections.abc import Sequence
 from io import StringIO
 from typing import Any
@@ -16,7 +17,7 @@ from conftest import (
 )
 
 from pqc_ready import report
-from pqc_ready.cli import READY_CAVEAT, main
+from pqc_ready.cli import READY_CAVEAT, main, parse_target
 
 
 def handshake(group: str | None, protocol: str = "TLSv1.3") -> dict[str, Any]:
@@ -268,3 +269,71 @@ def test_server_text_cannot_become_a_web_link(raw: str, escaped: str) -> None:
     # Escaping the ":" of "://" or the "." of "www." stops GitHub's
     # autolinking (checked against its renderer, #37); nothing else changes.
     assert report._text(raw) == escaped
+
+
+def _last_line_of_finding(md: str, heading: str) -> str:
+    section = md.split(heading, 1)[1].split("\n## ", 1)[0].split("\n### ", 1)[0]
+    return section.strip().splitlines()[-1]
+
+
+CERT = {
+    "subject": "CN=www.example.test", "issuer": "CN=ca", "key_type": "RSA",
+    "key_bits": 1024, "curve": None, "signature_algorithm":
+    "sha1WithRSAEncryption", "signature_hash": None,
+    "not_before": "2026-01-01T00:00:00+00:00",
+    "not_after": "2027-01-01T00:00:00+00:00",
+    "flags": ["SHA-1 signature"],
+}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    "grade", ["Hybrid partial", "Classical only", "Could not test"]
+)
+def test_tls_finding_ends_with_the_command_that_rechecks_it(grade: str) -> None:
+    entry = tls(
+        grade,
+        notes=["A note."],
+        pq_groups_accepted=["X25519MLKEM768"],
+        certificates=[CERT],
+    )
+    md = report.render(scan([entry], [ssh("Ready")]))
+    assert _last_line_of_finding(md, f"### TLS www\\.example.test:443: {grade}") == (
+        "**Check the fix.** After the change, run "
+        "`pqc-ready scan www.example.test:443` and compare the grade."
+    )
+
+
+@pytest.mark.parametrize(
+    "grade", ["Hybrid partial", "Classical only", "Could not test"]
+)
+def test_ssh_finding_ends_with_the_command_that_rechecks_it(grade: str) -> None:
+    entry = ssh(grade, notes=["A note."], pq_host_key_types=["ssh-mldsa44-ed25519"])
+    md = report.render(scan([tls("Ready")], [entry]))
+    assert _last_line_of_finding(md, f"### SSH git.example.test:22: {grade}") == (
+        "**Check the fix.** After the change, run "
+        "`pqc-ready scan --ssh git.example.test:22` and compare the grade."
+    )
+
+
+def test_ready_finding_has_no_recheck() -> None:
+    md = report.render(scan([tls("Ready")], [ssh("Ready")]))
+    assert "Check the fix" not in md
+
+
+def test_ipv6_recheck_command_parses_back_to_the_target() -> None:
+    md = report.render(scan([tls("Classical only", endpoint="[2001:db8::1]:8443")]))
+    command = re.search(r"run `([^`]*)` and compare", md)
+    assert command is not None
+    argv = shlex.split(command.group(1))
+    assert argv[:2] == ["pqc-ready", "scan"]
+    target = parse_target(argv[2], 443)
+    assert (target.host, target.port) == ("2001:db8::1", 8443)
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    ["a.test;rm -rf ~:443", "a.test`id`:443", "$(id):443", "a b:443", "-x.test:443"],
+)
+def test_no_recheck_command_for_a_target_a_shell_would_misread(endpoint: str) -> None:
+    md = report.render(scan([tls("Classical only", endpoint=endpoint)]))
+    assert "Check the fix" not in md

@@ -13,6 +13,7 @@ those sources are listed at the end of the report.
 """
 
 import re
+import shlex
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -244,6 +245,30 @@ def _questionnaire(scan: Mapping[str, Any]) -> list[str]:
     return out
 
 
+# What a scan target looks like once it is a host name, an IP address or a
+# bracketed IPv6 address, with a port. Anything else gets no re-check command,
+# so the report never prints a command line that a hostile target shaped. The
+# first character can't be "-", which the CLI would read as an option.
+_TARGET = re.compile(r"[A-Za-z0-9\[][A-Za-z0-9.\-\[\]:]*")
+
+
+def _recheck(entry: Mapping[str, Any], ssh: bool) -> list[str]:
+    """The last line of a finding: the command that re-runs its probes.
+
+    Only for findings that are not Ready. It leaves out --openssl and
+    --ssh-binary: the reader runs it on their own machine, with their tools.
+    """
+    endpoint = entry["endpoint"]
+    if entry["grade"] == "Ready" or not _TARGET.fullmatch(endpoint):
+        return []
+    args = ["pqc-ready", "scan"] + (["--ssh"] if ssh else []) + [endpoint]
+    return [
+        f"**Check the fix.** After the change, run `{shlex.join(args)}` and "
+        "compare the grade.",
+        "",
+    ]
+
+
 def _finding(
     title: str,
     grade: str,
@@ -290,7 +315,7 @@ def _tls_finding(r: Mapping[str, Any]) -> list[str]:
             "",
         ]
     out += _certificates(r["certificates"])
-    return out
+    return out + _recheck(r, ssh=False)
 
 
 def _ssh_finding(s: Mapping[str, Any]) -> list[str]:
@@ -319,7 +344,7 @@ def _ssh_finding(s: Mapping[str, Any]) -> list[str]:
             + ".",
             "",
         ]
-    return out
+    return out + _recheck(s, ssh=True)
 
 
 def _certificates(certs: Sequence[Mapping[str, Any]]) -> list[str]:
