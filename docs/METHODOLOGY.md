@@ -278,6 +278,11 @@ We want this list to be as visible as the grades. A clean report does
   (the IANA special-purpose registries for
   [IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry/) and
   [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry/)).
+  It also refuses IPv6 addresses outside `2000::/3`, the only block
+  [IANA allocates](https://www.iana.org/assignments/ipv6-address-space/)
+  for global unicast. An IPv6 address that wraps an IPv4 address
+  (IPv4-mapped `::ffff:0:0/96`, RFC 4291; NAT64 `64:ff9b::/96`, RFC 6052)
+  is judged by that IPv4 address, so `::ffff:127.0.0.1` counts as loopback.
   The CLI runs on your own machine and network, so it has no such limit.
 - **SSH: only from the CLI, which you run yourself.** The hosted web app
   never connects to SSH. Connecting to an SSH port is more visible to its
