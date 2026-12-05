@@ -89,3 +89,37 @@ svg.w line { stroke: var(--line-2); stroke-width: 1; }
 .btn.ghost { background: transparent; color: var(--tx); border: 1px solid var(--line-2); }
 .grade-ready { color: var(--ready); } .grade-hybrid_partial { color: var(--hybrid); }
 .grade-classical_only { color: var(--classic); } .grade-could_not_test { color: var(--untested); }
+
+/* Narrower than the desktop column: keep a side margin, stack the strip. */
+@media (max-width: 1220px) {
+  .top, .foot { margin-left: 24px; margin-right: 24px; }
+  .hd { padding-left: 24px; padding-right: 24px; }
+  .stage { width: auto; max-width: 560px; height: auto; margin: 40px auto 0;
+    padding: 0 24px; display: flex; flex-direction: column; gap: 12px; }
+  .stage svg.w { display: none; }
+  .t { position: static; padding: 0 14px; }
+  .t-left { order: 1; } .side.left { order: 2; }
+  .mid { order: 3; } .t-right { order: 4; margin-top: 12px; } .side.right { order: 5; }
+  .side { position: static; width: auto; height: auto; }
+  .row { position: relative; top: auto; margin: 0 0 8px; }
+  .mid { position: static; width: auto; margin: 8px 0; }
+  .quiet { padding: 0 24px; }
+}
+@media (max-width: 600px) {
+  .nav { gap: 18px; font-size: 13.5px; }
+  .nav .wide { display: none; }
+  .hd { padding-top: 40px; }
+  .hd h1 { font-size: 27px; }
+  .lead { font-size: 15px; }
+  .row { padding: 0 10px; } .row .kind { font-size: 12px; }
+  .foot { flex-direction: column; gap: 8px; }
+}
+@media (max-width: 400px) {
+  .top, .foot { margin-left: 16px; margin-right: 16px; }
+  .hd, .quiet { padding-left: 16px; padding-right: 16px; }
+  .stage { padding: 0 16px; }
+  .nav { gap: 14px; }
+  /* A long outcome and its grade share a row only if they fit. */
+  .row { height: auto; min-height: 44px; padding: 8px 10px; flex-wrap: wrap; gap: 2px 12px; }
+  .row .g, .row .kind { margin-left: auto; }
+}

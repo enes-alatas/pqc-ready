@@ -78,3 +78,21 @@ def test_page_has_no_inline_style_or_script(client: TestClient) -> None:
     assert " style=" not in page
     assert "<style" not in page
     assert "<script" not in page
+
+
+def test_pages_are_set_up_for_narrow_screens(client: TestClient) -> None:
+    page = client.get("/").text
+    assert (
+        '<meta name="viewport" content="width=device-width, initial-scale=1">' in page
+    )
+    css = client.get("/static/app.css").text
+    assert "@media (max-width: 1220px)" in css
+    assert "@media (max-width: 600px)" in css
+    assert "@media (max-width: 400px)" in css
+
+
+def test_links_hidden_on_phones_are_also_in_the_footer(client: TestClient) -> None:
+    page = client.get("/").text
+    footer = page.split('<footer class="foot">', 1)[1]
+    for wide in re.findall(r'<a class="wide" href="([^"]+)"', page):
+        assert f'href="{wide}"' in footer, wide
