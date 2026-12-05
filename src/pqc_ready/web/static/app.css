@@ -237,3 +237,37 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
   .row { height: auto; min-height: 44px; padding: 8px 10px; flex-wrap: wrap; gap: 2px 12px; }
   .row .g, .row .kind { margin-left: auto; }
 }
+
+/* The questionnaire: draft answers to the vendor questions a scan partly answers. */
+.qs { max-width: 760px; margin: 40px auto 0; padding: 0 0 24px; }
+.qs .qh { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+  gap: 4px 16px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }
+.qs h2 { font-size: 20px; font-weight: 450; letter-spacing: -.01em; margin: 0; }
+.qs .qh p { margin: 0; font-size: 13px; color: var(--tx-3); }
+.qs .qh a { color: var(--tx-2); }
+.qs .intro { margin: 12px 0; font-size: 13.5px; color: var(--tx-3); }
+.qs details { border-bottom: 1px solid var(--line); }
+.qs summary { display: flex; gap: 14px; align-items: baseline; padding: 12px 0; cursor: pointer;
+  list-style: none; font-size: 14.5px; }
+.qs summary::-webkit-details-marker { display: none; }
+.qs summary::after { content: "+"; margin-left: auto; padding-left: 12px; color: var(--tx-3); }
+.qs details[open] > summary::after { content: "\2212"; }
+.qs summary:focus-visible { outline: 2px solid var(--tx); outline-offset: 2px; }
+.qs .id { flex: none; width: 34px; font: 12.5px var(--mono); color: var(--tx-3); }
+.qs .qt { min-width: 0; }
+.qs .a { margin: 0 0 10px 48px; padding: 0 0 0 16px; color: var(--tx-2); font-size: 14px; }
+.qs .a li { margin: 0 0 6px; overflow-wrap: anywhere; }
+.qs .nc { margin: 0 0 14px 48px; font-size: 13px; color: var(--tx-3); }
+.qs .nc span { color: var(--tx-2); }
+.qs .more > summary { color: var(--tx-2); font-size: 14px; }
+.qs .more .intro { margin-top: 0; }
+.qs .rest { list-style: none; margin: 0 0 12px; padding: 0; font-size: 13.5px; color: var(--tx-2); }
+.qs .rest li { display: flex; gap: 14px; padding: 6px 0; }
+.qs .src { margin: 14px 0 0; font-size: 12.5px; color: var(--tx-3); }
+.qs .src a { color: var(--tx-2); }
+@media (max-width: 520px) {
+  .qs .a, .qs .nc { margin-left: 0; }
+}
+@media (max-width: 400px) {
+  .qs { padding-left: 16px; padding-right: 16px; }
+}
