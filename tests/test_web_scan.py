@@ -80,13 +80,19 @@ def test_submit_redirects_at_once_and_shows_progress(fake: FakeScan) -> None:
         url = r.headers["location"]
         assert re.fullmatch(r"/scan/[A-Za-z0-9_-]{22}", url)
         page = wait_for(c, url, "Scanning")
-        assert '<meta http-equiv="refresh" content="2">' in page
+        # Without JavaScript the page reloads; with it, scan.js polls instead.
+        assert '<noscript><meta http-equiv="refresh" content="2"></noscript>' in page
+        assert '<script src="/static/scan.js" defer></script>' in page
+        assert 'data-poll="2000"' in page
         assert c.get(url).headers["cache-control"] == "no-store"
         fake.release.set()
         page = wait_for(c, url, "Hybrid partial")
         assert "T1 negotiated X25519." in page
         assert "www.example.test:443" in page
         assert 'http-equiv="refresh"' not in page
+        assert "scan.js" not in page
+        assert "data-poll" not in page
+        assert 'class="ind"' not in page
 
 
 def test_connects_to_the_resolved_address_with_the_name(fake: FakeScan) -> None:
@@ -297,3 +303,62 @@ def test_scan_tls_sends_the_name_as_sni_to_the_address(
     # An IP literal goes out with no SNI at all (RFC 6066 §3), so the strict
     # server has no name to refuse.
     assert scan("127.0.0.1").probe.baseline.completed
+
+
+def test_each_unfinished_step_shows_its_indicator_and_what_is_happening(
+    fake: FakeScan,
+) -> None:
+    looked_up = threading.Event()
+
+    def resolve(host: str) -> list[str]:
+        looked_up.wait(5)
+        return ["203.0.113.7"]
+
+    with client_for(Scanner(fake, resolve=resolve, max_running=1)) as c:
+        first = c.post("/scan", data={"domain": "a.example.test"}).headers["location"]
+        second = c.post("/scan", data={"domain": "b.example.test"}).headers["location"]
+
+        page = wait_for(c, first, "Looking up a.example.test.")
+        assert 'class="busy" role="progressbar"' in page
+        assert "pulse" not in page
+
+        page = c.get(second).text
+        assert "You are number 1 in line" in page
+        assert '<span class="pulse"></span>' in page
+        assert "busy" not in page
+
+        looked_up.set()
+        page = wait_for(c, first, "Running real TLS handshakes with 203.0.113.7.")
+        assert 'class="busy" role="progressbar"' in page
+        assert "Looking up" not in page
+        fake.release.set()
+        wait_for(c, second, "Hybrid partial")
+
+
+def test_progress_script_is_served_and_the_page_has_no_inline_script(
+    fake: FakeScan,
+) -> None:
+    with client_for(Scanner(fake, resolve=resolver())) as c:
+        url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
+        page = wait_for(c, url, "Scanning")
+        assert re.findall(r"<script[^>]*>", page) == [
+            '<script src="/static/scan.js" defer>'
+        ]
+        assert " style=" not in page
+        assert "<style" not in page
+        js = c.get("/static/scan.js")
+        assert js.status_code == 200
+        assert "javascript" in js.headers["content-type"]
+        # It reads only the same page, and stops once the scan has finished.
+        assert "fetch(location.href" in js.text
+        assert "if (next.dataset.poll) setTimeout(poll, every);" in js.text
+        fake.release.set()
+
+
+def test_nothing_moves_for_visitors_who_ask_for_reduced_motion(fake: FakeScan) -> None:
+    with client_for(Scanner(fake, resolve=resolver())) as c:
+        css = c.get("/static/app.css").text
+    block = css.split("@media (prefers-reduced-motion: reduce)", 1)[1].split(
+        "\n}\n", 1
+    )[0]
+    assert ".pulse, .busy::after { animation: none; }" in block
