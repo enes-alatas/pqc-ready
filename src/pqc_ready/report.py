@@ -360,7 +360,14 @@ def _certificates(certs: Sequence[Mapping[str, Any]]) -> list[str]:
 _MD_SPECIAL = re.compile(r"([\\`*_\[\]<>#|!~&])")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 
+#: What makes GitHub-flavoured Markdown turn plain text into a link: a
+#: scheme's "://" and "www.". Escaping that ":" or "." stops it; checked
+#: against GitHub's own renderer (#37). Email-style "x@y.z" is still linked
+#: there whatever is escaped, so a server can at most add a mailto: link.
+_AUTOLINK = re.compile(r":(?=//)|(?<=[wW]{3})\.")
+
 
 def _text(text: str) -> str:
     """Untrusted text as inert Markdown on one line."""
-    return _MD_SPECIAL.sub(r"\\\1", _CONTROL.sub(" ", text))
+    text = _MD_SPECIAL.sub(r"\\\1", _CONTROL.sub(" ", text))
+    return _AUTOLINK.sub(lambda m: "\\" + m.group(), text)

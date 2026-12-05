@@ -82,8 +82,8 @@ def test_header_states_what_section_5_requires() -> None:
 )
 def test_every_tls_grade_has_what_why_and_fix(grade: str) -> None:
     md = report.render(scan([tls(grade)]))
-    assert f"| www.example.test:443 | TLS | {grade} |" in md
-    assert f"### TLS www.example.test:443: {grade}" in md
+    assert f"| www\\.example.test:443 | TLS | {grade} |" in md
+    assert f"### TLS www\\.example.test:443: {grade}" in md
     for part in ("**What we saw.** Basis sentence.", "**Why it matters.**",
                  "**What to do.**"):  # fmt: skip
         assert part in md
@@ -250,3 +250,21 @@ def test_pq_host_keys_are_listed_as_information() -> None:
     assert "Post-quantum host key" not in report.render(
         scan(ssh_entries=[ssh("Ready", pq_host_key_types=[])])
     )
+
+
+@pytest.mark.parametrize(
+    ("raw", "escaped"),
+    [
+        ("see https://evil.test/x", "see https\\://evil.test/x"),
+        ("HTTP://evil.test", "HTTP\\://evil.test"),
+        ("ftp://evil.test", "ftp\\://evil.test"),
+        ("go to www.evil.test now", "go to www\\.evil.test now"),
+        ("WwW.evil.test", "WwW\\.evil.test"),
+        ("TLSv1.3 with X25519", "TLSv1.3 with X25519"),
+        ("example.test:443", "example.test:443"),
+    ],
+)
+def test_server_text_cannot_become_a_web_link(raw: str, escaped: str) -> None:
+    # Escaping the ":" of "://" or the "." of "www." stops GitHub's
+    # autolinking (checked against its renderer, #37); nothing else changes.
+    assert report._text(raw) == escaped
