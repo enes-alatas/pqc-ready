@@ -4,7 +4,9 @@ import re
 import threading
 import time
 from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -12,12 +14,14 @@ pytest.importorskip("starlette", reason="the web extra is not installed")
 
 from conftest import OPENSSL, ServerFactory
 from starlette.testclient import TestClient
+from test_report import scan as scan_json
+from test_report import tls as tls_json
 
+from pqc_ready import report
 from pqc_ready.address import NotPublicError
 from pqc_ready.cli import Target, TlsResult, scan_tls
-from pqc_ready.grading import Grade, Graded
 from pqc_ready.web import create_app
-from pqc_ready.web.app import parse_domain
+from pqc_ready.web.app import code, default_scan, parse_domain
 from pqc_ready.web.scans import Scanner
 
 
@@ -38,7 +42,7 @@ class FakeScan:
         self.most = 0
         self._lock = threading.Lock()
 
-    def __call__(self, target: Target, address: str) -> TlsResult:
+    def __call__(self, target: Target, address: str) -> dict[str, Any]:
         with self._lock:
             self.calls.append((target, address))
             self.running += 1
@@ -46,8 +50,16 @@ class FakeScan:
         self.release.wait(10)
         with self._lock:
             self.running -= 1
-        graded = Graded(grade=Grade.HYBRID_PARTIAL, basis="T1 negotiated X25519.")
-        return TlsResult(target=target, probe=None, graded=graded, certificates=[])  # type: ignore[arg-type]
+        return scan_json(
+            [
+                tls_json(
+                    "Hybrid partial",
+                    endpoint=str(target),
+                    basis="T1 negotiated X25519.",
+                    pq_groups_accepted=["X25519MLKEM768"],
+                )
+            ]
+        )
 
 
 @pytest.fixture
@@ -168,7 +180,7 @@ def test_slow_resolver_ends_the_scan(fake: FakeScan) -> None:
 
 
 def test_a_crashing_scan_ends_the_job_not_the_app() -> None:
-    def crash(target: Target, address: str) -> TlsResult:
+    def crash(target: Target, address: str) -> dict[str, Any]:
         raise RuntimeError("/secret/path exploded")
 
     with client_for(Scanner(crash, resolve=resolver())) as c:
@@ -351,7 +363,18 @@ def test_progress_script_is_served_and_the_page_has_no_inline_script(
         assert "javascript" in js.headers["content-type"]
         # It reads only the same page, and stops once the scan has finished.
         assert "fetch(location.href" in js.text
-        assert "if (next.dataset.poll) setTimeout(poll, every);" in js.text
+        assert "setTimeout(poll, every);" in js.text
+        # Once finished, it adds what surrounds the status (#84 B1), but keeps
+        # #status, the aria-live region, and updates it in place (#84 S1).
+        assert "status.replaceChildren(" in js.text
+        assert "if (n !== status) n.remove();" in js.text
+        assert "main.replaceChildren(" not in js.text
+        # Each function is defined once, at the top level of the script (#84 S2).
+        for name in ("poll", "update", "finish"):
+            assert (
+                len(re.findall(rf"^  (?:async )?function {name}\(", js.text, re.M)) == 1
+            )
+            assert js.text.count(f"function {name}(") == 1
         fake.release.set()
 
 
@@ -362,3 +385,125 @@ def test_nothing_moves_for_visitors_who_ask_for_reduced_motion(fake: FakeScan) -
         "\n}\n", 1
     )[0]
     assert ".pulse, .busy::after { animation: none; }" in block
+
+
+# --- the finished page and its downloads ---------------------------------------
+
+LEAF = {
+    "subject": "CN=www.example.test", "issuer": "CN=ca", "key_type": "RSA",
+    "key_bits": 1024, "curve": None, "signature_algorithm": "sha1WithRSAEncryption",
+    "signature_hash": None, "not_before": "2026-01-01T00:00:00+00:00",
+    "not_after": "2027-01-01T00:00:00+00:00",
+    "flags": ["RSA key under 2048 bits", "SHA-1 signature"],
+}  # fmt: skip
+
+
+@contextmanager
+def finished(entry: dict[str, Any]) -> Iterator[tuple[TestClient, str]]:
+    """A client, and the URL of a scan that finished with ``entry``."""
+
+    def done(target: Target, address: str) -> dict[str, Any]:
+        return scan_json([entry | {"endpoint": str(target)}])
+
+    with client_for(Scanner(done, resolve=resolver())) as c:
+        url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
+        wait_for(c, url, "Why it matters")
+        yield c, url
+
+
+@pytest.mark.parametrize(
+    "grade", ["Ready", "Hybrid partial", "Classical only", "Could not test"]
+)
+def test_finished_page_says_why_and_what_to_do_as_the_report_does(grade: str) -> None:
+    entry = tls_json(grade)
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+        why, fixes = report.tls_advice(entry)
+        assert str(code(why)) in page
+        for fix in fixes:
+            assert str(code(fix)) in page
+        assert "domain ownership not verified" in page
+        assert "Scanned 2026-12-04 22:00 UTC from this machine" in page
+        assert "OpenSSL 3.5.9" in page
+        assert ("Fixed it? Scan again" in page) == (grade != "Ready")
+
+
+def test_advice_code_is_escaped_then_marked_up() -> None:
+    assert str(code("Use `<b>` & `X25519MLKEM768`.")) == (
+        "Use <code>&lt;b&gt;</code> &amp; <code>X25519MLKEM768</code>."
+    )
+
+
+def test_certificates_are_listed_with_their_fixes_and_server_text_is_escaped() -> None:
+    hostile = LEAF | {"subject": "CN=<script>alert(1)</script>"}
+    with finished(tls_json("Ready", certificates=[hostile, {"error": "<bad>"}])) as (
+        c,
+        url,
+    ):
+        page = c.get(url).text
+    assert "CN=&lt;script&gt;alert(1)&lt;/script&gt;" in page
+    assert "<script>alert" not in page
+    assert "could not be read (&lt;bad&gt;)" in page
+    assert "RSA 1024 bit" in page
+    assert "Certificate 0: Replace the key with RSA 2048 bits or more" in page
+    assert (
+        "Certificate 0: Have the certificate reissued with a SHA-256 signature." in page
+    )
+
+
+def test_scan_again_resubmits_the_same_host() -> None:
+    with finished(tls_json("Classical only")) as (c, url):
+        page = c.get(url).text
+        assert '<input type="hidden" name="domain" value="www.example.test">' in page
+        r = c.post("/scan", data={"domain": "www.example.test"})
+        assert r.status_code == 303
+
+
+def test_downloads_are_the_report_and_the_json_of_the_same_scan() -> None:
+    with finished(tls_json("Hybrid partial")) as (c, url):
+        page = c.get(url).text
+        assert f'href="{url}.md" download' in page
+        assert f'href="{url}.json" download' in page
+        md = c.get(f"{url}.md")
+        js = c.get(f"{url}.json")
+    assert md.status_code == 200
+    assert md.headers["content-type"] == "text/markdown; charset=utf-8"
+    assert md.headers["content-disposition"] == (
+        'attachment; filename="pqc-ready-www.example.test.md"'
+    )
+    assert js.headers["content-disposition"] == (
+        'attachment; filename="pqc-ready-www.example.test.json"'
+    )
+    data = js.json()
+    assert data["tls"][0]["grade"] == "Hybrid partial"
+    assert data["ownership_verified"] is False
+    assert md.text == report.render(data)
+
+
+def test_downloads_of_unfinished_or_unknown_scans_are_404(fake: FakeScan) -> None:
+    with client_for(Scanner(fake, resolve=resolver())) as c:
+        url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
+        wait_for(c, url, "Scanning")
+        assert c.get(f"{url}.md").status_code == 404
+        assert c.get(f"{url}.json").status_code == 404
+        assert c.get("/scan/nope.md").status_code == 404
+        fake.release.set()
+
+
+def test_default_scan_returns_the_cli_json_with_the_vantage_point(
+    tls_server: ServerFactory,
+    ec_cert: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    port = tls_server()
+    monkeypatch.setenv("PQC_READY_OPENSSL", OPENSSL)
+    monkeypatch.setenv("PQC_READY_FROM", "a test runner")
+    data = default_scan(Target("www.example.test", port), "127.0.0.1")
+    assert data["from"] == "a test runner"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", data["OpenSSL"])
+    assert data["ownership_verified"] is False
+    [entry] = data["tls"]
+    assert entry["endpoint"] == f"www.example.test:{port}"
+    assert entry["t3_baseline"]["completed"]
+    assert entry["certificates"][0]["key_type"] == "ECDSA"
+    assert data["questionnaire"]

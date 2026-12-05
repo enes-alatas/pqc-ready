@@ -22,15 +22,20 @@ from collections import OrderedDict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
+from typing import Any
 
 from pqc_ready.address import NotPublicError, resolve_public
-from pqc_ready.cli import Target, TlsResult
+from pqc_ready.cli import Target
 
 log = logging.getLogger(__name__)
 
 type Resolve = Callable[[str], Sequence[str]]
-type Scan = Callable[[Target, str], TlsResult]
-"""Probe and grade a target, connecting to the given address."""
+type Scan = Callable[[Target, str], dict[str, Any]]
+"""Probe and grade a target, connecting to the given address.
+
+It returns the scan as ``pqc_ready.cli.to_json`` builds it, the same data the
+CLI's ``--json`` prints, so the page and the downloads come from one source.
+"""
 
 
 class Status(StrEnum):
@@ -48,7 +53,7 @@ class Job:
     status: Status = Status.WAITING
     submitted: float = field(default_factory=time.time)
     address: str | None = None
-    result: TlsResult | None = None
+    result: dict[str, Any] | None = None
     reason: str | None = None
     """Why the scan was refused or failed, for the visitor."""
 

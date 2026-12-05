@@ -87,6 +87,25 @@ svg.w line { stroke: var(--line-2); stroke-width: 1; }
 .muted { color: var(--tx-3); } .small { font-size: 13px; }
 .hd .btn { margin-top: 28px; text-decoration: none; }
 
+/* The finding under a finished scan: why, what to do, certificates. */
+.acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 28px; }
+.hd .acts .btn { margin-top: 0; }
+.finding { max-width: 760px; margin: 56px auto 0; padding: 0 0 24px; }
+.finding h2 { font-size: 13px; font-weight: 500; color: var(--tx-3); text-transform: uppercase;
+  letter-spacing: .06em; margin: 32px 0 8px; }
+.finding p { margin: 0 0 12px; color: var(--tx); }
+.finding p.muted { color: var(--tx-3); }
+.finding .note { color: var(--tx-2); border-left: 2px solid var(--line-2); padding-left: 12px; }
+code { font-family: var(--mono); font-size: .9em; background: var(--s1);
+  border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; overflow-wrap: anywhere; }
+.again { margin: 20px 0 0; }
+.tbl { overflow-x: auto; }
+.finding table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 13px; margin: 4px 0 12px; }
+.finding th { text-align: left; font-weight: 500; color: var(--tx-3); }
+.finding th, .finding td { padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line);
+  vertical-align: top; overflow-wrap: break-word; }
+.finding td.nw { white-space: nowrap; }
+
 /* Progress while a scan waits or runs. No percentage: we don't know one. */
 .ind { display: flex; justify-content: center; align-items: center; height: 8px; margin: 22px auto 0; }
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--tx-2);
@@ -109,7 +128,7 @@ svg.w line { stroke: var(--line-2); stroke-width: 1; }
 /* Narrower than the desktop column: keep a side margin, stack the strip. */
 @media (max-width: 1220px) {
   .top, .foot { margin-left: 24px; margin-right: 24px; }
-  .hd { padding-left: 24px; padding-right: 24px; }
+  .hd, .finding { padding-left: 24px; padding-right: 24px; }
   .stage { width: auto; max-width: 560px; height: auto; margin: 40px auto 0;
     padding: 0 24px; display: flex; flex-direction: column; gap: 12px; }
   .stage svg.w { display: none; }
@@ -130,9 +149,18 @@ svg.w line { stroke: var(--line-2); stroke-width: 1; }
   .row { padding: 0 10px; } .row .kind { font-size: 12px; }
   .foot { flex-direction: column; gap: 8px; }
 }
+@media (max-width: 600px) {
+  .finding table { min-width: 0; }
+  .finding thead { display: none; }
+  .finding tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .finding td { display: inline; padding: 0; border: 0; }
+  .finding td:empty { display: none; }
+  .finding td + td::before { content: " · "; color: var(--tx-3); }
+  .finding td.nw { white-space: normal; }
+}
 @media (max-width: 400px) {
   .top, .foot { margin-left: 16px; margin-right: 16px; }
-  .hd, .quiet { padding-left: 16px; padding-right: 16px; }
+  .hd, .quiet, .finding { padding-left: 16px; padding-right: 16px; }
   .stage { padding: 0 16px; }
   .nav { gap: 14px; }
   /* A long outcome and its grade share a row only if they fit. */
