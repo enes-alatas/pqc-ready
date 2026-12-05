@@ -1,16 +1,25 @@
 {% extends "base.html" %}
 {% set endpoint = job.target.host ~ ":" ~ job.target.port %}
 {% block title %}{{ endpoint }} · pqc-ready{% endblock %}
-{% block head %}{% if refresh %}<meta http-equiv="refresh" content="{{ refresh }}">{% endif %}{% endblock %}
+{% block head %}{% if refresh %}
+<noscript><meta http-equiv="refresh" content="{{ refresh }}"></noscript>
+<script src="{{ url_for('static', path='/scan.js').path }}" defer></script>
+{% endif %}{% endblock %}
 {% block main %}
-<section class="hd">
+<section class="hd" id="status" aria-live="polite"{% if refresh %} data-poll="{{ refresh * 1000 }}"{% endif %}>
   <div class="lb">{{ endpoint }}</div>
   {% if job.status == Status.WAITING %}
     <h1>Waiting to scan</h1>
+    <div class="ind" aria-hidden="true"><span class="pulse"></span></div>
     <p class="lead">You are number {{ place }} in line. This page updates by itself.</p>
   {% elif job.status == Status.RUNNING %}
     <h1>Scanning</h1>
-    <p class="lead">Running real TLS handshakes{% if job.address %} with {{ job.address }}{% endif %}. This takes a few seconds; the page updates by itself.</p>
+    <div class="ind"><span class="busy" role="progressbar" aria-label="Scanning"></span></div>
+    {% if job.address %}
+    <p class="lead">Running real TLS handshakes with {{ job.address }}. This takes a few seconds; the page updates by itself.</p>
+    {% else %}
+    <p class="lead">Looking up {{ job.target.host }}. The page updates by itself.</p>
+    {% endif %}
   {% elif job.status == Status.DONE %}
     {% set g = job.result.graded %}
     <h1 class="grade-{{ g.grade.name | lower }}">{{ g.grade }}</h1>
