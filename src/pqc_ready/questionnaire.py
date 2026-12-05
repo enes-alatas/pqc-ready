@@ -228,6 +228,9 @@ _GRADE_MEANS = {
     "Ready": "post-quantum key exchange is in use for clients that support it",
     "Hybrid partial": "the server accepts post-quantum key exchange but does not "
     "choose it, so most clients still get classical key exchange",
+    "SSH Hybrid partial": "the server offers post-quantum key exchange, but only "
+    "methods current OpenSSH clients do not propose by default, so most clients "
+    "still get classical key exchange",
     "Classical only": "no post-quantum key exchange was observed",
     "Could not test": "the key exchange could not be observed, so no claim is made",
 }
@@ -411,8 +414,7 @@ def _q20(scan: Scan) -> list[str]:
 
 def _q21(scan: Scan) -> list[str]:
     lines = [
-        f"{proto} {e['endpoint']}: {e['grade']}, meaning "
-        f"{_GRADE_MEANS.get(e['grade'], 'no claim is made')}."
+        f"{proto} {e['endpoint']}: {e['grade']}, meaning {_means(proto, e['grade'])}."
         for proto, entries in (("TLS", scan["tls"]), ("SSH", scan["ssh"]))
         for e in entries
     ]
@@ -422,6 +424,11 @@ def _q21(scan: Scan) -> list[str]:
             "key exchange in use."
         )
     return lines
+
+
+def _means(proto: str, grade: str) -> str:
+    specific = _GRADE_MEANS.get(f"{proto} {grade}")
+    return specific or _GRADE_MEANS.get(grade, "no claim is made")
 
 
 def _q24(scan: Scan) -> list[str]:

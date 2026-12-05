@@ -39,6 +39,17 @@ PQ_HOST_KEYS: Final = (
     "ssh-mldsa44-ed25519-cert-v01@openssh.com",
 )
 
+#: The PQ_KEX methods current OpenSSH clients propose by default (OpenSSH
+#: myproposal.h). Offering one of these is what makes an SSH endpoint Ready
+#: (METHODOLOGY.md §3); offering only the others is Hybrid partial.
+DEFAULT_CLIENT_PQ_KEX: Final = frozenset(
+    {
+        "mlkem768x25519-sha256",
+        "sntrup761x25519-sha512",
+        "sntrup761x25519-sha512@openssh.com",
+    }
+)
+
 #: Names in a KEXINIT list that are protocol signals, not key exchange
 #: methods (RFC 8308 ext-info, and the "strict KEX" Terrapin countermeasure).
 PSEUDO_KEX: Final = frozenset({"ext-info-s", "kex-strict-s-v00@openssh.com"})

@@ -209,3 +209,14 @@ def test_q24_is_limited_to_the_browser_like_offer() -> None:
     assert "the way current browsers do (hybrid listed first, with a key share)" in (
         line
     )
+
+
+def test_ssh_hybrid_partial_meaning_does_not_say_the_server_chooses() -> None:
+    entry = ssh(
+        "Hybrid partial",
+        kex=["mlkem768nistp256-sha256", "curve25519-sha256"],
+        pq_kex=["mlkem768nistp256-sha256"],
+    )
+    [line, _] = answers(scan(ssh_entries=[entry]))["Q21"]["answer"]
+    assert "do not propose by default" in line
+    assert "does not choose" not in line

@@ -112,6 +112,11 @@ _TLS12_FIX = (
 )
 
 _SSH_WHY = {
+    "Hybrid partial": (
+        "The server offers post-quantum key exchange, but only methods that "
+        "current OpenSSH clients do not propose by default. So most clients "
+        "still get classical key exchange. " + _HNDL
+    ),
     "Ready": (
         "The server offers a hybrid post-quantum key exchange. SSH clients that "
         "support it use it. Those sessions are protected against "
@@ -124,6 +129,12 @@ _SSH_WHY = {
 }
 
 _SSH_FIX = {
+    "Hybrid partial": (
+        "Also offer `mlkem768x25519-sha256`. OpenSSH 10.0 and later offer it "
+        "by default. If you set `KexAlgorithms` in `sshd_config`, add it there; "
+        "this needs OpenSSH 9.9 or later. Check the configuration with "
+        "`sshd -t` before restarting sshd."
+    ),
     "Ready": "Nothing to change. Keep the hybrid method enabled when you upgrade.",
     "Classical only": (
         "Upgrade the server to OpenSSH 10.0 or later, which offers "
