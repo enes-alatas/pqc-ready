@@ -35,6 +35,7 @@ ADR for it instead (`docs/adr/`).*
   `Part of #n` when the issue needs more than one PR.
 - **Decisions** that constrain future work get an ADR in `docs/adr/`
   (`proposed`, then `accepted`, later possibly `superseded by ADR-XXXX`).
+  See the [index](adr/README.md) and [ADR-0001](adr/0001-record-decisions-as-adrs.md).
 
 ## Correctness rules
 
