@@ -12,13 +12,21 @@ Every scan first resolves the name once and refuses non-public addresses
 checked, with SNI set to the name. A lookup that outlives its time limit
 still holds its scan slot until it returns, so at most ``max_running``
 lookup or probe threads exist at any time.
+
+Two limits protect the sites we scan and the service itself (#100). A
+target that is waiting, running, or was scanned with a result less than
+``reuse_seconds`` ago is not scanned again: the visitor gets that scan.
+And each client gets at most ``per_client`` new scans per rolling
+``window`` seconds. The client is the address the ASGI server reports,
+grouped by /64 for IPv6, where one host usually holds a whole /64.
 """
 
 import asyncio
+import ipaddress
 import logging
 import secrets
 import time
-from collections import OrderedDict
+from collections import OrderedDict, deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
@@ -56,6 +64,8 @@ class Job:
     result: dict[str, Any] | None = None
     reason: str | None = None
     """Why the scan was refused or failed, for the visitor."""
+    finished_at: float | None = None
+    """When the job finished, on the scanner's clock."""
 
     @property
     def finished(self) -> bool:
@@ -64,6 +74,27 @@ class Job:
 
 class Busy(Exception):
     """The queue is full; the visitor should retry later."""
+
+
+class TooMany(Exception):
+    """This client has started its share of scans; retry after ``retry_after``."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(retry_after)
+        self.retry_after = retry_after
+
+
+def client_key(address: str) -> str:
+    """The unit a rate limit counts: an IPv4 address, or an IPv6 /64."""
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return address
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.IPv6Network((ip, 64), strict=False))
+    return str(ip)
 
 
 class Scanner:
@@ -76,6 +107,10 @@ class Scanner:
         max_waiting: int = 100,
         max_kept: int = 1000,
         resolve_timeout: float = 5.0,
+        reuse_seconds: float = 120.0,
+        per_client: int = 10,
+        window: float = 3600.0,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         self._scan = scan
         self._resolve = resolve
@@ -86,13 +121,53 @@ class Scanner:
         self._jobs: OrderedDict[str, Job] = OrderedDict()
         self._waiting: list[str] = []
         self._tasks: set[asyncio.Task[None]] = set()
+        self.reuse_seconds = reuse_seconds
+        self._per_client = per_client
+        self._window = window
+        self._clock = clock
+        self._latest: dict[Target, str] = {}
+        self._started: dict[str, deque[float]] = {}
 
-    def submit(self, target: Target) -> Job:
-        """Queue a scan of ``target`` and return at once; raise Busy if full."""
+    def recent(self, target: Target) -> Job | None:
+        """The scan of ``target`` a new request should get instead, if any.
+
+        One that is waiting or running, or that finished with a result less
+        than ``reuse_seconds`` ago. A refused or failed scan is not reused.
+        """
+        job = self._jobs.get(self._latest.get(target, ""))
+        if job is None or not job.finished:
+            return job
+        if job.status == Status.DONE and self.again_in(job) > 0:
+            return job
+        return None
+
+    def again_in(self, job: Job) -> int:
+        """Whole seconds until ``job``'s target can be scanned again; 0 if now."""
+        if job.status != Status.DONE or job.finished_at is None:
+            return 0
+        left = job.finished_at + self.reuse_seconds - self._clock()
+        return max(0, int(left + 0.999))
+
+    def submit(self, target: Target, client: str | None = None) -> Job:
+        """Queue a scan of ``target`` and return at once.
+
+        Raises TooMany if ``client`` has started its share of scans in the
+        window, and Busy if the queue is full. Neither counts as a scan.
+        """
+        now = self._clock()
+        key = client_key(client) if client is not None else None
+        self._expire(now)
+        if key is not None:
+            started = self._started.get(key)
+            if started is not None and len(started) >= self._per_client:
+                raise TooMany(max(1, int(started[0] + self._window - now + 0.999)))
         if len(self._waiting) >= self._max_waiting:
             raise Busy
+        if key is not None:
+            self._started.setdefault(key, deque()).append(now)
         job = Job(id=secrets.token_urlsafe(16), target=target)
         self._jobs[job.id] = job
+        self._latest[target] = job.id
         self._waiting.append(job.id)
         self._forget_old()
         task = asyncio.get_running_loop().create_task(self._run(job))
@@ -111,6 +186,12 @@ class Scanner:
             return None
 
     async def _run(self, job: Job) -> None:
+        try:
+            await self._probe(job)
+        finally:
+            job.finished_at = self._clock()
+
+    async def _probe(self, job: Job) -> None:
         # asyncio.Semaphore wakes waiters in FIFO order, so jobs start in
         # the order they were submitted.
         async with self._slots:
@@ -158,4 +239,15 @@ class Scanner:
         """Drop the oldest finished jobs beyond ``max_kept``."""
         excess = len(self._jobs) - self._max_kept
         for job_id in [j.id for j in self._jobs.values() if j.finished][:excess]:
-            del self._jobs[job_id]
+            job = self._jobs.pop(job_id)
+            if self._latest.get(job.target) == job_id:
+                del self._latest[job.target]
+
+    def _expire(self, now: float) -> None:
+        """Forget scan starts older than the window, and clients with none."""
+        for key in list(self._started):
+            started = self._started[key]
+            while started and started[0] <= now - self._window:
+                started.popleft()
+            if not started:
+                del self._started[key]

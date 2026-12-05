@@ -1,6 +1,7 @@
 """Tests for scanning from the web app (pqc_ready.web.scans and /scan)."""
 
 import html
+import logging
 import re
 import threading
 import time
@@ -30,7 +31,7 @@ from pqc_ready.web.app import (
     handshake_strip,
     parse_domain,
 )
-from pqc_ready.web.scans import Scanner
+from pqc_ready.web.scans import Scanner, client_key
 
 
 def resolver(answer: Sequence[str] = ("203.0.113.7",)):  # type: ignore[no-untyped-def]
@@ -884,3 +885,147 @@ def test_three_handshakes_never_print_an_unknown_group() -> None:
     assert (
         text.count("completed TLS 1.2, without reporting the key exchange group") == 2
     )
+
+
+class Clock:
+    """A clock the test moves by hand."""
+
+    def __init__(self) -> None:
+        self.now = 1000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def post(c: TestClient, domain: str) -> Any:
+    return c.post("/scan", data={"domain": domain})
+
+
+def test_a_target_being_scanned_is_not_scanned_twice(fake: FakeScan) -> None:
+    with client_for(Scanner(fake, resolve=resolver())) as c:
+        first = post(c, "www.example.test").headers["location"]
+        # Also when typed differently: the parsed target is what counts.
+        assert post(c, "WWW.example.test.").headers["location"] == first
+        fake.release.set()
+        wait_for(c, first, "What to do")
+    assert len(fake.calls) == 1
+
+
+def test_an_ipv6_literal_is_one_target_however_it_is_written(fake: FakeScan) -> None:
+    spellings = [
+        "2001:db8::1",
+        "[2001:DB8::1]",
+        "[2001:0db8::0001]",
+        "[2001:db8:0:0:0:0:0:1]",
+        "https://[2001:db8::0:1]/",
+    ]
+    with client_for(Scanner(fake, resolve=resolver())) as c:
+        locations = {post(c, s).headers["location"] for s in spellings}
+        fake.release.set()
+        page = wait_for(c, locations.pop(), "What to do")
+    assert not locations
+    assert len(fake.calls) == 1
+    assert "2001:db8::1" in page
+
+
+def test_visitors_without_a_client_address_share_one_limit(
+    fake: FakeScan, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake.release.set()
+    app = create_app(Scanner(fake, resolve=resolver(), per_client=2))
+    with (
+        caplog.at_level(logging.WARNING, logger="pqc_ready.web.app"),
+        TestClient(app, follow_redirects=False, client=None) as c,  # type: ignore[arg-type]
+    ):
+        codes = [post(c, f"h{i}.example.test").status_code for i in range(4)]
+    assert codes == [303, 303, 429, 429]
+    warnings = [r for r in caplog.records if "no client address" in r.getMessage()]
+    assert len(warnings) == 1
+
+
+def test_a_recent_result_is_reused_then_expires(fake: FakeScan) -> None:
+    clock = Clock()
+    fake.release.set()
+    scanner = Scanner(fake, resolve=resolver(), reuse_seconds=120, clock=clock)
+    with client_for(scanner) as c:
+        first = post(c, "www.example.test").headers["location"]
+        page = wait_for(c, first, "What to do")
+        assert (
+            "We scan a domain at most once every 2 minutes, so for about 2 minutes "
+            "more, Scan again shows this result."
+        ) in page
+        clock.now += 100
+        assert post(c, "www.example.test").headers["location"] == first
+        assert "for about 1 minute more" in c.get(first).text
+        clock.now += 21
+        assert "Scan again shows this result" not in c.get(first).text
+        second = post(c, "www.example.test").headers["location"]
+        assert second != first
+        wait_for(c, second, "What to do")
+    assert len(fake.calls) == 2
+
+
+def test_a_failed_scan_is_not_reused() -> None:
+    def broken(target: Target, address: str) -> dict[str, Any]:
+        raise RuntimeError("probe crashed")
+
+    with client_for(Scanner(broken, resolve=resolver())) as c:
+        first = post(c, "www.example.test").headers["location"]
+        wait_for(c, first, "could not finish")
+        assert post(c, "www.example.test").headers["location"] != first
+
+
+def test_each_client_gets_its_share_of_scans_per_window(fake: FakeScan) -> None:
+    clock = Clock()
+    fake.release.set()
+    scanner = Scanner(fake, resolve=resolver(), per_client=2, window=3600, clock=clock)
+    app = create_app(scanner)
+    with (
+        TestClient(app, follow_redirects=False, client=("198.51.100.7", 5000)) as a,
+        TestClient(app, follow_redirects=False, client=("198.51.100.8", 5000)) as b,
+    ):
+        assert post(a, "h1.example.test").status_code == 303
+        clock.now += 600
+        assert post(a, "h2.example.test").status_code == 303
+        # A reused scan is not a new one, so it doesn't count.
+        assert post(a, "h2.example.test").status_code == 303
+        r = post(a, "h3.example.test")
+        assert r.status_code == 429
+        assert r.headers["retry-after"] == "3000"
+        assert "Please try again in 50 minutes." in r.text
+        # Another client has its own share.
+        assert post(b, "h3.example.test").status_code == 303
+        # The first scan leaves the window, and with it a place.
+        clock.now += 3000
+        assert post(a, "h4.example.test").status_code == 303
+        assert post(a, "h5.example.test").status_code == 429
+    assert len(fake.calls) == 4
+
+
+@pytest.mark.parametrize(
+    ("address", "key"),
+    [
+        ("198.51.100.7", "198.51.100.7"),
+        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
+        ("2001:db8:1:2:bbbb::9", "2001:db8:1:2::/64"),
+        ("::ffff:198.51.100.7", "198.51.100.7"),
+        ("testclient", "testclient"),
+    ],
+)
+def test_client_key_groups_an_ipv6_64(address: str, key: str) -> None:
+    assert client_key(address) == key
+
+
+def test_a_busy_answer_does_not_count_as_a_scan(fake: FakeScan) -> None:
+    scanner = Scanner(
+        fake, resolve=resolver(), max_running=1, max_waiting=1, per_client=3
+    )
+    with client_for(scanner) as c:
+        first = post(c, "a.example.test").headers["location"]
+        wait_for(c, first, "Scanning")
+        assert post(c, "b.example.test").status_code == 303
+        assert post(c, "c.example.test").status_code == 503
+        fake.release.set()
+        wait_for(c, first, "What to do")
+        assert post(c, "d.example.test").status_code == 303
+        assert post(c, "e.example.test").status_code == 429

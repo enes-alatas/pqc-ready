@@ -145,6 +145,7 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 .fix p { margin: 0 0 8px; font-size: 14px; }
 .fix p:last-child { margin-bottom: 0; }
 .card .again { margin: 18px 0 0; }
+.card .soon { margin: 8px 0 0; font-size: 13px; color: var(--tx-3); }
 @media (max-width: 900px) {
   .two { grid-template-columns: 1fr; }
   .track { flex-basis: 100%; }
