@@ -9,6 +9,7 @@
 import socket
 import subprocess
 import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -42,6 +43,14 @@ def ssh_knows_kex(name: str) -> bool:
     except OSError:
         return False
     return name in out.split()
+
+
+def wait_for_log(log: Path, text: str, deadline: float = 5.0) -> str:
+    """The server log once it contains ``text``, or as it is at the deadline."""
+    end = time.monotonic() + deadline
+    while text not in (content := log.read_text()) and time.monotonic() < end:
+        time.sleep(0.05)
+    return content
 
 
 def recorded(name: str) -> str:
@@ -158,7 +167,8 @@ class TestLiveLocalServer:
     def test_no_login_is_attempted(self, ssh_server: SshServerFactory) -> None:
         srv = ssh_server("mlkem768x25519-sha256")
         ssh.probe_ssh("127.0.0.1", srv.port, ssh=SSH, timeout=10)
-        log = srv.log.read_text()
+        # sshd-session may log after the client has already exited (#57).
+        log = wait_for_log(srv.log, "no matching host key type found")
         assert "no matching host key type found" in log
         assert "user" not in log.lower()
 
