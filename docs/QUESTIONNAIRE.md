@@ -185,3 +185,56 @@ settings, agents, or integrations.
 | Q29 | Are your support and engineering teams trained to support PQC? | Not covered |
 | Q30 | Does your roadmap align with relevant guidance and support PQC transition by the end of 2030? | Not covered |
 | Q31 | Do you contribute to or track relevant standards bodies, and how does this influence your roadmap? | Not covered |
+
+---
+
+## Other questions (ours, not from the publication)
+
+> **Status: proposed.** Not yet in the report. These questions are not
+> from the ASD/CISA publication above. We wrote them because customers
+> have started asking them. The same five rules apply: the answer lines
+> state only what the probes observed.
+
+| # | Question | Coverage |
+|---|---|---|
+| X1 | Are you affected by the cryptography weaknesses disclosed in December 2026? | **Partly** |
+
+**Background, shown with X1 but not part of the answer.** On 2 December
+2026 the US government said AI companies had disclosed discoveries
+affecting cryptography in use today. On 5 December, OpenAI and Anthropic
+said their researchers found them, and that they "do not affect NIST's
+post-quantum standards". Neither statement says which algorithms are
+affected
+([METHODOLOGY §1](METHODOLOGY.md#1-the-problem-in-plain-language)). The
+report shows this as a quoted note, with its sources. It is not a claim
+about the scanned endpoints, and the answer lines do not repeat it.
+
+**Never "not affected".** Since the affected algorithms are not named, no
+scan can show that an endpoint is unaffected. A suggested answer never
+says so, and never says the opposite either.
+
+**X1, what the scan can say.** For each scanned endpoint, its grade
+([METHODOLOGY §3](METHODOLOGY.md#3-grades)), plus the key exchange it uses
+and its certificate or host key algorithms. These are named so the reader
+can match them against the statements:
+
+- **TLS:** the group the server picked for a browser-like client (probe
+  T1). If that group is a hybrid with ML-KEM, for example
+  `X25519MLKEM768`, the answer says so and names ML-KEM as NIST FIPS 203.
+  If it is classical, the answer names it, for example `X25519`, and says
+  whether the server accepts a hybrid when asked (probe T2).
+- **SSH:** every post-quantum method in the server's list, each with what
+  it is: `mlkem768x25519-sha256` is a hybrid with ML-KEM (NIST FIPS 203),
+  and `sntrup761x25519-sha512` is a hybrid with sntrup761, which is not a
+  NIST standard. In SSH the client chooses from the server's list
+  ([METHODOLOGY §2.2](METHODOLOGY.md#22-ssh)), so when a server offers
+  both, the answer names both and does not say which one a given client
+  gets. For example, an OpenSSH 9.9 client proposes sntrup761 first and
+  gets it, even though it also supports ML-KEM. OpenSSH 10.0 and later
+  propose the ML-KEM hybrid first.
+- **Certificates and SSH host keys:** the signature algorithms observed,
+  for example `RSA 2048` or `ssh-ed25519`.
+
+*Not covered:* whether any algorithm you use is affected, and everything
+the scan does not see. That includes internal services, data at rest,
+code signing, cryptographic libraries, and your response plans.
