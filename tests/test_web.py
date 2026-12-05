@@ -1,0 +1,80 @@
+"""Tests for the web app skeleton (pqc_ready.web)."""
+
+import re
+
+import pytest
+
+pytest.importorskip("starlette", reason="the web extra is not installed")
+
+from starlette.testclient import TestClient
+
+from pqc_ready.web import create_app
+
+
+@pytest.fixture
+def client() -> TestClient:
+    return TestClient(create_app())
+
+
+def test_start_page_has_the_header_strip_and_scope(client: TestClient) -> None:
+    r = client.get("/")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/html")
+    page = r.text
+    assert "What does your server pick?" in page
+    assert "a browser offers post-quantum key exchange" in page
+    assert '<input id="domain" name="domain"' in page
+    for outcome in ("Ready", "Hybrid partial", "Classical only"):
+        assert outcome in page
+    assert "key exchange and certificates only" in page
+    assert "open source, Apache-2.0" in page
+
+
+def test_healthz(client: TestClient) -> None:
+    r = client.get("/healthz")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/plain")
+    assert r.text == "ok"
+
+
+def test_every_static_url_on_the_start_page_is_served(client: TestClient) -> None:
+    page = client.get("/").text
+    css_urls = re.findall(r'href="(/static/[^"]+)"', page)
+    assert any(u.endswith("/app.css") for u in css_urls)
+    css = client.get("/static/app.css")
+    assert css.status_code == 200
+    fonts = re.findall(r'url\("(fonts/[^"]+)"\)', css.text)
+    assert len(fonts) == 3
+    for url in css_urls + [f"/static/{f}" for f in fonts]:
+        assert client.get(url).status_code == 200, url
+
+
+def test_page_loads_nothing_from_other_origins(client: TestClient) -> None:
+    # Own resources use root-relative paths, so they follow the page's scheme
+    # behind a TLS proxy instead of becoming blocked http:// mixed content.
+    page = client.get("/", headers={"host": "pqc.example"}).text
+    assert "http://pqc.example" not in page
+    for url in re.findall(r'(?:src|href)="([^"]+)"', page):
+        if url.startswith(("http://", "https://")):
+            # Links out (to the docs on GitHub) are fine; resources are not.
+            assert url.startswith("https://github.com/"), url
+    for tag in re.findall(r"<(?:script|link|img)\b[^>]*>", page):
+        assert "github.com" not in tag, tag
+
+
+@pytest.mark.parametrize("path", ["/", "/healthz", "/static/app.css", "/nope"])
+def test_security_headers_on_every_response(client: TestClient, path: str) -> None:
+    r = client.get(path)
+    csp = r.headers["content-security-policy"]
+    assert "default-src 'self'" in csp
+    assert "frame-ancestors 'none'" in csp
+    assert "unsafe-inline" not in csp
+    assert r.headers["x-content-type-options"] == "nosniff"
+
+
+def test_page_has_no_inline_style_or_script(client: TestClient) -> None:
+    # The CSP forbids them, so a browser would silently drop them.
+    page = client.get("/").text
+    assert " style=" not in page
+    assert "<style" not in page
+    assert "<script" not in page

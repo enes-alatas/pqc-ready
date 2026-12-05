@@ -11,6 +11,13 @@ dependencies = []
 [project.scripts]
 pqc-ready = "pqc_ready.cli:main"
 
+[project.optional-dependencies]
+web = [
+    "jinja2>=3.1.6",
+    "starlette>=1.10.0",
+    "uvicorn[standard]>=0.55.0",
+]
+
 [build-system]
 requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
@@ -49,9 +56,14 @@ files = ["src", "tests"]
 testpaths = ["tests"]
 addopts = ["--strict-markers", "-ra"]
 
+[tool.uv.sources]
+pqc-ready = { workspace = true }
+
 [dependency-groups]
 dev = [
+    "httpx2>=2.18.0",
     "mypy>=2.4.1",
+    "pqc-ready[web]",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]

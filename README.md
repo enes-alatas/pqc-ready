@@ -51,6 +51,12 @@ Could not test) and a sentence that says which observation it came from.
 TLS endpoints also list the certificate chain, with flags for weak or
 post-quantum keys and signatures.
 
+The web app is in progress. So far it serves only the start page:
+
+```sh
+uv run --extra web uvicorn pqc_ready.web:app   # http://127.0.0.1:8000
+```
+
 ## Roadmap
 
 1. Done: methodology (what is checked, how it is graded, what is out of scope)

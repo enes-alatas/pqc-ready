@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{%- set icon_ready -%}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>{%- endset -%}
+{%- set icon_hybrid -%}<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/></svg>{%- endset -%}
+{%- set icon_classic -%}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>{%- endset -%}
+{% block main %}
+<section class="hd">
+  <div class="lb">a browser offers post-quantum key exchange</div>
+  <h1>What does your server pick?</h1>
+</section>
+
+<section class="stage" aria-label="How the check works">
+  <div class="t t-left">A browser offers</div>
+  <div class="t t-right">Your server picks</div>
+  <svg class="w" aria-hidden="true">
+    <line x1="360" y1="112" x2="430" y2="112"/>
+    <line x1="730" y1="112" x2="800" y2="112"/>
+  </svg>
+
+  <ul class="side left">
+    <li class="row r0"><span class="grp hit">X25519MLKEM768</span><span class="kind">hybrid post-quantum</span></li>
+    <li class="row r1"><span class="grp">X25519</span><span class="kind">classical</span></li>
+    <li class="row r2"><span class="grp">secp256r1</span><span class="kind">classical</span></li>
+  </ul>
+
+  <form class="mid" action="/scan" method="post">
+    <label class="vh" for="domain">Your domain</label>
+    <input id="domain" name="domain" class="in" type="text" inputmode="url"
+           autocomplete="off" autocapitalize="off" spellcheck="false"
+           placeholder="your domain" maxlength="253" required>
+    <button class="btn" type="submit">Ask it</button>
+  </form>
+
+  <ul class="side right">
+    <li class="row r0"><span class="grp">the hybrid</span><span class="g ready">{{ icon_ready }} Ready</span></li>
+    <li class="row r1"><span class="grp">classical, can do hybrid</span><span class="g hybrid">{{ icon_hybrid }} Hybrid partial</span></li>
+    <li class="row r2"><span class="grp">classical, no hybrid</span><span class="g classic">{{ icon_classic }} Classical only</span></li>
+  </ul>
+</section>
+
+<p class="quiet">Port 443 · key exchange and certificates only, not your internal systems or data at rest · <a href="https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md">How we test</a></p>
+{% endblock %}
