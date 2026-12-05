@@ -6,6 +6,9 @@ to it.
 - Read `docs/CONVENTIONS.md` before committing. The commit and PR rules are
   enforced in review.
 - Every change needs an issue that explains why, filed before the PR.
+- Read the accepted decisions in `docs/adr/` before proposing scope, a plan
+  or a roadmap. They are settled. Changing one takes a new ADR, not a
+  workaround.
 - `docs/METHODOLOGY.md` is the contract for what the scanner checks. Code
   that disagrees with it is a bug. A change to it needs the maintainer's
   sign-off.
