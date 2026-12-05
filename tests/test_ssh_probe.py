@@ -114,6 +114,17 @@ class TestParseSshDebug:
             "ssh-mldsa44-ed25519-cert-v01@openssh.com",
         ]
 
+    def test_recorded_mldsa_host_key_is_flagged(self) -> None:
+        # Recorded with ssh -vv (OpenSSH 10.6p2) against a local 10.6p2 sshd
+        # whose only host key is ssh-mldsa44-ed25519 (#56). The client gives
+        # up at host key negotiation, after the server's KEXINIT is printed.
+        p = ssh.parse_ssh_debug(recorded("mldsa-hostkey"), "127.0.0.1", 22)
+        assert p.completed
+        assert p.software == "OpenSSH_10.6"
+        assert p.host_key_types == ("ssh-mldsa44-ed25519",)
+        assert p.pq_host_key_types == ["ssh-mldsa44-ed25519"]
+        assert "mlkem768x25519-sha256" in p.pq_kex
+
     def test_classical_host_keys_are_not_flagged(self) -> None:
         p = ssh.parse_ssh_debug(recorded("mlkem-offered"), "127.0.0.1", 22)
         assert p.pq_host_key_types == []
