@@ -56,3 +56,13 @@ These rules are specific to this project.
 - Never write a credential value anywhere: issues, PRs, commits, logs, or
   fixtures. Quote at most eight characters, then `…`.
 - Test fixtures use obviously synthetic values and local test servers only.
+- **Visual changes come with screenshots.** A PR that changes how a page
+  of the web app looks shows the result in its description: one desktop
+  screenshot (1440×900) and one mobile screenshot (390×844) of each page it
+  changes. The CLI's text and Markdown output are not pages; their tests
+  cover them. Screenshots are made from mock data (`example.test` names,
+  made-up results), never from a live scan. Attach them in the PR
+  description, or commit them to the `screenshots` branch under
+  `pr-<number>/` (the first PR that needs it creates it as an orphan
+  branch) and link them there, so `main` never carries images that only one
+  PR needed.

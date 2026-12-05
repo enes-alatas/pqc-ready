@@ -22,6 +22,14 @@ relies on. Write "none" if none. -->
 - [ ] No test probes a host outside the local machine.
 -
 
+## Screenshots
+
+<!-- Only if a web app page looks different: desktop (1440×900) and mobile
+(390×844) of each changed page, from mock data (docs/CONVENTIONS.md).
+Otherwise write "no visual change". -->
+
+-
+
 ## Commit Structure
 
 -
