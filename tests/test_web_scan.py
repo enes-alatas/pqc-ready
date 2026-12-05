@@ -21,7 +21,7 @@ from test_report import tls as tls_json
 from pqc_ready import questionnaire, report
 from pqc_ready.address import NotPublicError
 from pqc_ready.cli import Target, TlsResult, scan_tls
-from pqc_ready.probes.tls import T1_GROUPS
+from pqc_ready.probes.tls import T1_GROUPS, T3_GROUPS
 from pqc_ready.web import create_app
 from pqc_ready.web.app import (
     code,
@@ -817,3 +817,70 @@ def test_questionnaire_escapes_server_text() -> None:
     section = re.search(r'<section class="qs".*?</section>', page, re.S)
     assert section
     assert "got &lt;img src=x&gt; (classical) key exchange" in section.group(0)
+
+
+def test_finding_card_shows_the_three_handshakes() -> None:
+    entry = tls_json("Hybrid partial", t1_preferred=t1("X25519"))
+    entry["t2_supported"] = {
+        "X25519MLKEM768": {"offered": "X25519MLKEM768", "completed": True,
+                           "protocol": "TLSv1.3", "group": "X25519MLKEM768",
+                           "error": None},
+        "SecP256r1MLKEM768": {"offered": "SecP256r1MLKEM768", "completed": False,
+                              "protocol": None, "group": None,
+                              "error": "handshake failure (TLS alert 40)"},
+    }  # fmt: skip
+    entry["t3_baseline"] = {"offered": T3_GROUPS, "completed": False, "protocol": None,
+                            "group": None, "error": "<b>reset</b>"}  # fmt: skip
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    hs = re.search(r'<details class="hs">(.*?)</details>', page, re.S)
+    assert hs
+    body = hs.group(1)
+    assert "<summary>Show the three handshakes we ran</summary>" in body
+    assert [h for h in re.findall(r"<h3>([^<]+)</h3>", body)] == [
+        "T1 preferred", "T2 supported", "T3 baseline"
+    ]  # fmt: skip
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", body))
+    assert f"We offered {T1_GROUPS}" in text
+    assert "Result completed TLS 1.3 · X25519" in text
+    assert "X25519MLKEM768 completed TLS 1.3 · X25519MLKEM768" in text
+    assert (
+        "SecP256r1MLKEM768 did not complete: handshake failure (TLS alert 40)" in text
+    )
+    assert f"We offered {T3_GROUPS}" in text
+    # Server and OpenSSL text is escaped.
+    assert "<b>reset</b>" not in body
+    assert "Result did not complete: &lt;b&gt;reset&lt;/b&gt;" in re.sub(
+        r"<[^>]+>", "", body
+    )
+    assert "METHODOLOGY.md#21-tls-https-and-other-tls-services" in body
+
+
+def test_three_handshakes_say_when_t2_did_not_run() -> None:
+    entry = tls_json("Could not test", t1_preferred=t1(None, completed=False))
+    entry["t2_supported"] = {}
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    hs = re.search(r'<details class="hs">(.*?)</details>', page, re.S)
+    assert hs
+    assert "<p>Not run.</p>" in hs.group(1)
+    assert "did not complete: refused" in re.sub(
+        r"\s+", " ", re.sub(r"<[^>]+>", "", hs.group(1))
+    )
+
+
+def test_three_handshakes_never_print_an_unknown_group() -> None:
+    # TLS 1.2 with RSA key exchange: OpenSSL reports no group (#101 S1).
+    tls12 = {"offered": T1_GROUPS, "completed": True, "protocol": "TLSv1.2",
+             "group": None, "error": None}  # fmt: skip
+    entry = tls_json("Could not test", t1_preferred=tls12)
+    entry["t3_baseline"] = tls12 | {"offered": T3_GROUPS}
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    hs = re.search(r'<details class="hs">(.*?)</details>', page, re.S)
+    assert hs
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", hs.group(1)))
+    assert "None" not in text
+    assert (
+        text.count("completed TLS 1.2, without reporting the key exchange group") == 2
+    )
