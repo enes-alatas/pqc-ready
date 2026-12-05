@@ -32,6 +32,29 @@ immediate and widespread threat", and asked industry and government to
 "expeditiously upgrade". [NSA's advisory](https://www.nsa.gov/Press-Room/Press-Releases-Statements/post-quantum-cryptography-2026/) the same day says
 adversaries are already collecting encrypted data to decrypt later.
 
+On 5 December 2026, OpenAI and Anthropic said in a
+[joint statement](https://openai.com/index/joint-statement-recent-advances-cryptography/)
+that their researchers, while testing unreleased AI models, "separately
+found weaknesses in some of the cryptography that protects the internet".
+They write that the weaknesses "are in the underlying mathematics and have
+always existed", that they "do not affect NIST's post-quantum standards",
+and that they are "unrelated to Anthropic's recent papers on lattice
+cryptography". They say the 2 December announcement above refers to these
+discoveries. The statement does not say which algorithms are affected, so
+neither do we. For this scan, that means:
+
+- **Key exchange.** A hybrid combines a classical algorithm with ML-KEM
+  ([below](#the-standards)), so it stays protected if the classical half
+  turns out to be the weak one. This is one more reason a hybrid is what
+  we look for. The SSH hybrid `sntrup761x25519` uses sntrup761 instead,
+  which is not a NIST standard ([§2.2](#22-ssh)), so the statement says
+  nothing about it.
+- **Signatures.** The reasoning below, that signatures are less urgent,
+  assumes they are broken only in the future. If the undisclosed weaknesses
+  affect a signature algorithm, that future may be closer. We cannot tell,
+  so we do not change any grade. We report certificates and host keys as
+  information, as before.
+
 The two kinds of cryptography carry different risks:
 
 - **Key exchange is the urgent one.** Someone can record encrypted traffic
@@ -306,6 +329,7 @@ We want this list to be as visible as the grades. A clean report does
 - ONCD, NSA and CISA, *Joint Statement on Recent Advances in Cryptographic and Cybersecurity Capabilities* (2 December 2026), https://www.whitehouse.gov/wp-content/uploads/2026/12/Encryption-Statement.pdf
 - NSA Cybersecurity Advisory PP-26-4956, *Immediate Actions to Push Toward Post-Quantum* (2 December 2026), https://www.nsa.gov/Press-Room/Press-Releases-Statements/post-quantum-cryptography-2026/ (NSA press release)
 - Amazon, Anthropic, Apple, Cloudflare, Google, Microsoft, OpenAI and Oracle, *Joint statement on transition to post-quantum cryptography* (December 2026), https://openai.com/index/joint-statement-post-quantum-cryptography/
+- OpenAI and Anthropic, *Joint statement from OpenAI and Anthropic on recent advances in cryptography* (5 December 2026), https://openai.com/index/joint-statement-recent-advances-cryptography/
 - CIRG, *Initial Assessment of Anthropic's Findings on Lattice Cryptography* (30 November 2026), https://cirg.org/statements/1/
 - RFC 10024, *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3* (August 2026), https://www.rfc-editor.org/rfc/rfc10024
 - RFC 9954, *Hybrid Key Exchange in TLS 1.3* (July 2026), https://www.rfc-editor.org/rfc/rfc9954
