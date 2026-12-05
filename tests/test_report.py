@@ -89,7 +89,9 @@ def test_every_tls_grade_has_what_why_and_fix(grade: str) -> None:
         assert part in md
 
 
-@pytest.mark.parametrize("grade", ["Ready", "Classical only", "Could not test"])
+@pytest.mark.parametrize(
+    "grade", ["Ready", "Hybrid partial", "Classical only", "Could not test"]
+)
 def test_every_ssh_grade_has_what_why_and_fix(grade: str) -> None:
     md = report.render(scan(ssh_entries=[ssh(grade)]))
     assert f"### SSH git.example.test:22: {grade}" in md

@@ -8,7 +8,7 @@ never a best guess.
 from dataclasses import dataclass
 from enum import StrEnum
 
-from pqc_ready.probes.ssh import SshProbe
+from pqc_ready.probes.ssh import DEFAULT_CLIENT_PQ_KEX, SshProbe
 from pqc_ready.probes.tls import PQ_GROUPS, Handshake, TlsProbe
 
 
@@ -113,8 +113,9 @@ def grade_tls(probe: TlsProbe) -> Graded:
 def grade_ssh(probe: SshProbe) -> Graded:
     """Grade one SSH endpoint from the server's KEXINIT list.
 
-    In SSH the client chooses from the server's list, so "offered" already
-    means a modern client uses it. "Hybrid partial" does not apply (§3).
+    In SSH the client chooses from the server's list. A post-quantum method
+    that current OpenSSH clients propose by default makes the endpoint Ready;
+    post-quantum methods they don't propose make it Hybrid partial (§3).
     """
     if not probe.completed:
         return Graded(
@@ -126,15 +127,24 @@ def grade_ssh(probe: SshProbe) -> Graded:
             grade=Grade.COULD_NOT_TEST,
             basis="The server's key exchange list named no method.",
         )
-    if pq := probe.pq_kex:
+    pq = probe.pq_kex
+    if any(k in DEFAULT_CLIENT_PQ_KEX for k in pq):
         return Graded(
             grade=Grade.READY,
             basis=f"The server offers {', '.join(pq)}.",
         )
+    if pq:
+        return Graded(
+            grade=Grade.HYBRID_PARTIAL,
+            basis=(
+                f"The server offers {', '.join(pq)}, which current OpenSSH "
+                "clients do not propose by default."
+            ),
+        )
     return Graded(
         grade=Grade.CLASSICAL_ONLY,
         basis=(
-            "The server offers no post-quantum key exchange method, only "
-            f"{', '.join(probe.kex)}."
+            "The server offers none of the post-quantum key exchange methods "
+            f"we test, only {', '.join(probe.kex)}."
         ),
     )

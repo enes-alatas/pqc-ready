@@ -215,13 +215,23 @@ def ssh_seen(*kex: str) -> SshProbe:
         ),
         pytest.param(
             ssh_seen("mlkem768nistp256-sha256", "curve25519-sha256"),
-            Grade.READY,
-            id="mlkem-nistp256",
+            Grade.HYBRID_PARTIAL,
+            id="mlkem-nistp256-not-proposed-by-default-clients",
         ),
         pytest.param(
             ssh_seen("curve25519-sha256", "mlkem1024nistp384-sha384"),
+            Grade.HYBRID_PARTIAL,
+            id="mlkem1024-nistp384-not-implemented-by-openssh",
+        ),
+        pytest.param(
+            ssh_seen("mlkem768nistp256-sha256", "mlkem768x25519-sha256"),
             Grade.READY,
-            id="mlkem1024-nistp384",
+            id="nistp256-plus-default-method",
+        ),
+        pytest.param(
+            ssh_seen("mlkem999example-sha256", "curve25519-sha256"),
+            Grade.CLASSICAL_ONLY,
+            id="unknown-name-is-not-pq",
         ),
         pytest.param(
             ssh_seen("curve25519-sha256", "sntrup761x25519-sha512@openssh.com"),

@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 from conftest import FIXTURES, SSH, SshServerFactory, free_port, needs_openssh
 
+from pqc_ready.grading import Grade, grade_ssh
 from pqc_ready.probes import ssh
 
 
@@ -137,6 +138,7 @@ class TestLiveLocalServer:
         srv = ssh_server("mlkem768nistp256-sha256,curve25519-sha256")
         p = ssh.probe_ssh("127.0.0.1", srv.port, ssh=SSH, timeout=10)
         assert p.pq_kex == ["mlkem768nistp256-sha256"]
+        assert grade_ssh(p).grade == Grade.HYBRID_PARTIAL
 
     def test_classical_server(self, ssh_server: SshServerFactory) -> None:
         srv = ssh_server("curve25519-sha256,ecdh-sha2-nistp256", "ecdsa")
