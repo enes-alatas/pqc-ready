@@ -132,7 +132,7 @@ post-quantum hybrid key exchange?
 | Probe | What the client offers | What it tells us |
 |---|---|---|
 | T1 *preferred* | `X25519MLKEM768` and `X25519`, with a key share for each, PQ listed first. It also lists `secp256r1` and `secp384r1` without key shares. This is the same shape that current Chrome and Firefox send.¹ | Which group the server **picks** when a modern client offers both. |
-| T2 *supported* | Each PQ group on its own, over TLS 1.3 only: `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`. | Whether the server **can** do PQ key exchange at all, and which groups. |
+| T2 *supported* | Each PQ group on its own, over TLS 1.3 only: `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`. Then each pure ML-KEM group the same way: `MLKEM512`, `MLKEM768`, `MLKEM1024`. | Whether the server **can** do PQ key exchange at all, and which groups. Pure ML-KEM is information only ([§3](#3-grades)). |
 | T3 *baseline* | Only classical groups. | That the endpoint speaks TLS at all, its TLS version, and its certificate ([§2.3](#23-certificates)). |
 
 ¹ A TLS 1.2 server with an ECDSA certificate refuses a client that does not
@@ -219,7 +219,7 @@ Each endpoint gets exactly one grade.
 |---|---|---|
 | **Ready** | T1 negotiates a hybrid ML-KEM group. A modern client gets post-quantum key exchange by default. | The server offers `mlkem768x25519-sha256` or an `sntrup761x25519` method. Current OpenSSH clients propose these by default, so they get post-quantum key exchange. |
 | **Hybrid partial** | T1 picks a classical group, but T2 shows the server accepts a hybrid ML-KEM group. The server can do it but does not prefer it, so most clients still get classical key exchange. | The server offers only the other [§2.2](#22-ssh) methods (`mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384`). Current OpenSSH clients do not propose them by default, so most clients still get classical key exchange. |
-| **Classical only** | No probe negotiates a post-quantum group, including TLS 1.2-only servers. | No post-quantum method is offered. |
+| **Classical only** | No probe negotiates a hybrid ML-KEM group, including TLS 1.2-only servers. A server that accepts only pure ML-KEM gets this grade too, with a note (below). | No post-quantum method is offered. |
 | **Could not test** | The endpoint did not answer, or the handshake failed for a reason that is not about key exchange. This includes T1 failing while T2 succeeds: the server accepts a hybrid ML-KEM group, but we could not see what a normal client gets, so the report shows both results instead of a grade. We never guess a grade. | Same. |
 
 **What "Ready" means, and what it does not.** "Ready" means that traffic to
@@ -235,6 +235,16 @@ For TLS, the report also lists every post-quantum group that T2 found the
 server accepts. It notes when the higher-strength hybrid `SecP384r1MLKEM1024`
 (ML-KEM-1024) is among them. This is shown as a strength, but it does not
 change the grade.
+
+T2 also tests **pure ML-KEM**: `MLKEM512`, `MLKEM768` and `MLKEM1024`,
+post-quantum key exchange with no classical half. These groups are in the
+IANA registry, from
+[draft-ietf-tls-mlkem](https://datatracker.ietf.org/doc/draft-ietf-tls-mlkem/),
+which is approved but not yet published as an RFC. The registry does not mark
+them as recommended. Current browsers offer only the hybrid, so a server that
+accepts pure ML-KEM but no hybrid still gives browsers classical key exchange.
+Its grade is therefore unchanged, and the report adds a note naming the pure
+ML-KEM groups it accepts.
 
 A **domain's** summary lists its endpoint grades side by side. It does not
 average them.
@@ -332,6 +342,7 @@ We want this list to be as visible as the grades. A clean report does
 - OpenAI and Anthropic, *Joint statement from OpenAI and Anthropic on recent advances in cryptography* (5 December 2026), https://openai.com/index/joint-statement-recent-advances-cryptography/
 - CIRG, *Initial Assessment of Anthropic's Findings on Lattice Cryptography* (30 November 2026), https://cirg.org/statements/1/
 - RFC 10024, *Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3* (August 2026), https://www.rfc-editor.org/rfc/rfc10024
+- draft-ietf-tls-mlkem, *ML-KEM Post-Quantum Key Agreement for TLS 1.3* (approved, in the RFC Editor queue as of December 2026), https://datatracker.ietf.org/doc/draft-ietf-tls-mlkem/
 - RFC 9954, *Hybrid Key Exchange in TLS 1.3* (July 2026), https://www.rfc-editor.org/rfc/rfc9954
 - RFC 10042, *Post-Quantum/Traditional Hybrid Key Exchange with the Module-Lattice-Based Key-Encapsulation Mechanism for Use in SSH* (August 2026), https://www.rfc-editor.org/rfc/rfc10042
 - RFC 9941, *Secure Shell (SSH) Key Exchange Method Using Hybrid Streamlined NTRU Prime sntrup761 and X25519 with SHA-512: sntrup761x25519-sha512* (April 2026), https://www.rfc-editor.org/rfc/rfc9941

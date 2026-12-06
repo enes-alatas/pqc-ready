@@ -152,13 +152,27 @@ def cert_flags(c: cert.Certificate, now: datetime) -> list[str]:
     return flags
 
 
-def notes(graded: Graded, pq_groups_accepted: Sequence[str] = ()) -> list[str]:
+def pure_mlkem_note(groups: Sequence[str]) -> str:
+    return (
+        f"The server also accepts pure ML-KEM ({', '.join(groups)}): "
+        "post-quantum key exchange without a classical half. Browsers offer "
+        "only the hybrid, so this does not change the grade."
+    )
+
+
+def notes(
+    graded: Graded,
+    pq_groups_accepted: Sequence[str] = (),
+    pure_mlkem_accepted: Sequence[str] = (),
+) -> list[str]:
     """The §3 notes that go with a grade."""
     out = []
     if graded.grade is Grade.READY:
         out.append(READY_CAVEAT)
     if MLKEM1024_GROUP in pq_groups_accepted:
         out.append(MLKEM1024_NOTE)
+    if pure_mlkem_accepted:
+        out.append(pure_mlkem_note(pure_mlkem_accepted))
     return out
 
 
@@ -184,7 +198,9 @@ def write_text(
         out.write(f"\nTLS {r.target}  {r.graded.grade}\n  {r.graded.basis}\n")
         if accepted := r.probe.pq_groups_accepted:
             out.write(f"  Post-quantum groups accepted: {', '.join(accepted)}\n")
-        for note in notes(r.graded, r.probe.pq_groups_accepted):
+        for note in notes(
+            r.graded, r.probe.pq_groups_accepted, r.probe.pure_mlkem_accepted
+        ):
             out.write(f"  Note: {note}\n")
         for i, c in enumerate(r.certificates):
             if c.facts is None:
@@ -250,9 +266,13 @@ def to_json(
                 "grade": str(r.graded.grade),
                 "basis": r.graded.basis,
                 "pq_groups_accepted": r.probe.pq_groups_accepted,
-                "notes": notes(r.graded, r.probe.pq_groups_accepted),
+                "pure_mlkem_accepted": r.probe.pure_mlkem_accepted,
+                "notes": notes(
+                    r.graded, r.probe.pq_groups_accepted, r.probe.pure_mlkem_accepted
+                ),
                 "t1_preferred": handshake(r.probe.preferred),
                 "t2_supported": {g: handshake(h) for g, h in r.probe.supported.items()},
+                "t2_pure_mlkem": {g: handshake(h) for g, h in r.probe.pure.items()},
                 "t3_baseline": handshake(r.probe.baseline),
                 "certificates": [certificate(c) for c in r.certificates],
             }

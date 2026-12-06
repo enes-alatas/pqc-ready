@@ -99,6 +99,13 @@ _TLS_FIX = {
 
 # Hybrid partial when the server refused X25519MLKEM768, the only hybrid in
 # T1 (METHODOLOGY §2.1): preferring is not enough, it has to be enabled.
+_TLS_PURE_ONLY_WHY = (
+    "The server can do post-quantum key exchange, but only pure ML-KEM "
+    "({groups}), without a classical half. Current browsers offer only the "
+    "hybrid, so they and most other clients still get classical key "
+    "exchange. " + _HNDL
+)
+
 _TLS_OTHER_HYBRID_WHY = (
     "The server can do post-quantum key exchange, but only with {groups}. "
     "Our browser-like test, like current Chrome and Firefox, offers "
@@ -324,6 +331,9 @@ def tls_advice(r: Mapping[str, Any]) -> tuple[str, list[str]]:
             _TLS_OTHER_HYBRID_WHY.format(groups=groups),
             [_TLS_OTHER_HYBRID_FIX],
         )
+    pure = r.get("pure_mlkem_accepted", [])
+    if grade == "Classical only" and pure:
+        why = _TLS_PURE_ONLY_WHY.format(groups=" and ".join(f"`{g}`" for g in pure))
     completed = [r["t1_preferred"], r["t3_baseline"]]
     protocols = {h["protocol"] for h in completed if h["completed"]}
     if grade == "Classical only" and protocols == {"TLSv1.2"}:

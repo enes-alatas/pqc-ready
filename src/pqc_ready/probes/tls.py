@@ -15,6 +15,11 @@ from typing import Final
 #: Hybrid ML-KEM groups (RFC 10024), probed one by one in T2.
 PQ_GROUPS: Final = ("X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024")
 
+#: Pure ML-KEM groups (IANA, from draft-ietf-tls-mlkem), with no classical
+#: half. Also probed one by one in T2, as information: browsers don't offer
+#: them, so they never change the grade (METHODOLOGY.md §3).
+PURE_MLKEM_GROUPS: Final = ("MLKEM512", "MLKEM768", "MLKEM1024")
+
 #: T1: the shape a current browser offers. A key share is sent for the
 #: hybrid and for X25519 (the ``*`` prefix), hybrid first. secp256r1 and
 #: secp384r1 are listed without key shares. A TLS 1.2 server with an ECDSA
@@ -216,11 +221,19 @@ class TlsProbe:
     TLS 1.2-only server cannot complete a T2 handshake."""
     baseline: Handshake
     """T3: classical groups only. It includes the certificate chain."""
+    pure: dict[str, Handshake] = field(default_factory=dict)
+    """T2, pure ML-KEM: each group of PURE_MLKEM_GROUPS on its own, over
+    TLS 1.3 only, keyed by group name. Information only."""
 
     @property
     def pq_groups_accepted(self) -> list[str]:
         """PQ groups that T2 saw the server accept, in PQ_GROUPS order."""
         return [g for g, h in self.supported.items() if h.completed and h.group == g]
+
+    @property
+    def pure_mlkem_accepted(self) -> list[str]:
+        """Pure ML-KEM groups that T2 saw the server accept."""
+        return [g for g, h in self.pure.items() if h.completed and h.group == g]
 
 
 def probe_tls(
@@ -259,4 +272,5 @@ def probe_tls(
         preferred=run(T1_GROUPS),
         supported={g: run(g, tls13_only=True) for g in PQ_GROUPS},
         baseline=run(T3_GROUPS, showcerts=True),
+        pure={g: run(g, tls13_only=True) for g in PURE_MLKEM_GROUPS},
     )

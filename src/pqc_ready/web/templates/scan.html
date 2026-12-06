@@ -142,6 +142,10 @@
       {% else %}
       <p>Not run.</p>
       {% endfor %}
+      {% for g, h in r.get("t2_pure_mlkem", {}).items() %}
+      {% if loop.first %}<p class="why pure">Pure ML-KEM, with no classical half. Information only: browsers don't offer it.</p>{% endif %}
+      <p><span class="k"><code>{{ g }}</code></span> {{ result(h) }}</p>
+      {% endfor %}
     </div>
     <div class="hsb">
       <h3>T3 baseline</h3>

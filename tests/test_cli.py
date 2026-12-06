@@ -23,6 +23,7 @@ from pqc_ready.cli import (
     main,
     notes,
     parse_target,
+    pure_mlkem_note,
 )
 from pqc_ready.grading import Grade, Graded
 
@@ -97,6 +98,13 @@ def test_ready_carries_the_caveat_and_mlkem1024_note() -> None:
     assert notes(partial, ["X25519MLKEM768"]) == []
 
 
+def test_pure_mlkem_gets_a_note_naming_the_groups() -> None:
+    classical = Graded(grade=Grade.CLASSICAL_ONLY, basis="-")
+    [note] = notes(classical, [], ["MLKEM768", "MLKEM1024"])
+    assert note.startswith("The server also accepts pure ML-KEM (MLKEM768, MLKEM1024)")
+    assert "does not change the grade" in note
+
+
 @needs_openssl
 class TestLiveTls:
     def test_text_report(self, tls_server: ServerFactory) -> None:
@@ -124,6 +132,17 @@ class TestLiveTls:
         assert data["ssh"] == []
         q24 = next(q for q in data["questionnaire"] if q["id"] == "Q24")
         assert q24["answer"][0].startswith("TLS 127.0.0.1:")
+
+    def test_pure_mlkem_only_server(self, tls_server: ServerFactory) -> None:
+        port = tls_server("-groups", "MLKEM1024:X25519")
+        out = StringIO()
+        main(["scan", "--json", "--openssl", OPENSSL, f"127.0.0.1:{port}"], out)
+        [r] = json.loads(out.getvalue())["tls"]
+        assert r["grade"] == "Classical only"
+        assert r["pq_groups_accepted"] == []
+        assert r["pure_mlkem_accepted"] == ["MLKEM1024"]
+        assert r["t2_pure_mlkem"]["MLKEM1024"]["group"] == "MLKEM1024"
+        assert r["notes"] == [pure_mlkem_note(["MLKEM1024"])]
 
     def test_unreachable_is_could_not_test(self) -> None:
         with socket.socket() as s:

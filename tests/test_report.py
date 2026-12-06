@@ -106,6 +106,20 @@ def test_classical_fix_names_the_group_and_checked_settings() -> None:
     assert "`ssl_ecdh_curve X25519MLKEM768:X25519;`" in md
 
 
+def test_pure_mlkem_only_is_not_called_all_classical() -> None:
+    entry = tls("Classical only", pure_mlkem_accepted=["MLKEM1024"])
+    why, fixes = report.tls_advice(entry)
+    assert "Every connection" not in why
+    assert why.startswith(
+        "The server can do post-quantum key exchange, but only pure ML-KEM "
+        "(`MLKEM1024`), without a classical half."
+    )
+    assert "`X25519MLKEM768`" in fixes[0]
+    assert (
+        "Every connection uses classical" in report.tls_advice(tls("Classical only"))[0]
+    )
+
+
 def test_tls12_only_server_is_told_to_enable_tls13_first() -> None:
     entry = tls(
         "Classical only",

@@ -52,6 +52,22 @@ def test_summary_in_the_doc_lists_the_partly_questions() -> None:
 # --- answers state only what was observed -------------------------------------
 
 
+def test_pure_mlkem_is_stated_as_observed() -> None:
+    entry = tls("Classical only", pure_mlkem_accepted=["MLKEM1024"])
+    a = answers(scan([entry]))
+    assert a["Q17"]["answer"][-1] == (
+        "TLS www.example.test:443: the server also accepts PQC-only ML-KEM "
+        "MLKEM1024, which current browsers do not offer."
+    )
+    assert "does not test PQC-only" not in a["Q17"]["not_covered"]
+    assert a["Q20"]["answer"][0] == "TLS www.example.test:443 accepts MLKEM1024."
+    assert "MLKEM1024" not in a["Q20"]["not_covered"]
+    q21 = a["Q21"]["answer"][0]
+    assert "no post-quantum key exchange was observed" not in q21
+    assert "no hybrid post-quantum key exchange was observed" in q21
+    assert "accepts PQC-only ML-KEM (MLKEM1024)" in q21
+
+
 def test_not_covered_questions_get_no_wording() -> None:
     for e in questionnaire.build(scan([tls("Ready")])):
         if e["coverage"] == "not covered":

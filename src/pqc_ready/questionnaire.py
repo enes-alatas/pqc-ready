@@ -136,7 +136,7 @@ QUESTIONS: Sequence[Question] = (
         text="Do you support PQ/T hybrid modes as a temporary PQC transition "
         "mechanism, and how and when will you transition to PQC-only?",
         not_covered="Whether hybrid use is temporary, and how and when you move "
-        "to PQC-only. The scan does not test PQC-only key exchange.",
+        "to PQC-only.",
     ),
     Question(
         id="Q18",
@@ -154,9 +154,8 @@ QUESTIONS: Sequence[Question] = (
         phase=_IMPLEMENT,
         text="Which PQC algorithms will you support, and when will support be "
         "generally available to customers?",
-        not_covered="Algorithms the scan does not test, including PQC-only TLS "
-        "groups such as MLKEM1024, and what you will support in future, and "
-        "when.",
+        not_covered="Algorithms the scan does not test, and what you will "
+        "support in future, and when.",
     ),
     Question(
         id="Q21",
@@ -378,6 +377,12 @@ def _q17(scan: Scan) -> list[str]:
             )
         elif r["grade"] == "Classical only":
             lines.append(f"TLS {r['endpoint']}: no PQ/T hybrid was negotiated.")
+        if pure := r.get("pure_mlkem_accepted"):
+            lines.append(
+                f"TLS {r['endpoint']}: the server also accepts PQC-only ML-KEM "
+                + ", ".join(pure)
+                + ", which current browsers do not offer."
+            )
     for s in scan["ssh"]:
         if s["pq_kex"]:
             lines.append(
@@ -395,9 +400,11 @@ def _q17(scan: Scan) -> list[str]:
 
 def _q20(scan: Scan) -> list[str]:
     lines = [
-        f"TLS {r['endpoint']} accepts " + ", ".join(r["pq_groups_accepted"]) + "."
+        f"TLS {r['endpoint']} accepts "
+        + ", ".join([*r["pq_groups_accepted"], *r.get("pure_mlkem_accepted", [])])
+        + "."
         for r in scan["tls"]
-        if r["pq_groups_accepted"]
+        if r["pq_groups_accepted"] or r.get("pure_mlkem_accepted")
     ]
     lines += [
         f"SSH {s['endpoint']} offers " + ", ".join(s["pq_kex"]) + "."
@@ -406,15 +413,14 @@ def _q20(scan: Scan) -> list[str]:
     ]
     if lines:
         lines.append(
-            "Only the post-quantum hybrid methods in the pqc-ready methodology "
-            "were tested."
+            "Only the post-quantum methods in the pqc-ready methodology were tested."
         )
     return lines
 
 
 def _q21(scan: Scan) -> list[str]:
     lines = [
-        f"{proto} {e['endpoint']}: {e['grade']}, meaning {_means(proto, e['grade'])}."
+        f"{proto} {e['endpoint']}: {e['grade']}, meaning {_means(proto, e)}."
         for proto, entries in (("TLS", scan["tls"]), ("SSH", scan["ssh"]))
         for e in entries
     ]
@@ -426,7 +432,15 @@ def _q21(scan: Scan) -> list[str]:
     return lines
 
 
-def _means(proto: str, grade: str) -> str:
+def _means(proto: str, e: Mapping[str, Any]) -> str:
+    grade = e["grade"]
+    if grade == "Classical only" and (pure := e.get("pure_mlkem_accepted")):
+        return (
+            "no hybrid post-quantum key exchange was observed. The server "
+            "accepts PQC-only ML-KEM (" + ", ".join(pure) + "), but current "
+            "browsers do not offer it, so most clients still get classical "
+            "key exchange"
+        )
     specific = _GRADE_MEANS.get(f"{proto} {grade}")
     return specific or _GRADE_MEANS.get(grade, "no claim is made")
 
