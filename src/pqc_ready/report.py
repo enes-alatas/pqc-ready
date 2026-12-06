@@ -17,20 +17,39 @@ import shlex
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from pqc_ready import __version__, questionnaire
+from pqc_ready import questionnaire
 from pqc_ready.grading import refused
 from pqc_ready.probes.tls import T3_GROUPS, Handshake
 
-#: Our docs as they were in the release that made the report, so an old
-#: report keeps pointing at the rules it was graded by (#121). Each release
-#: has the tag ``v<version>`` (docs/RELEASING.md).
-DOCS_URL = f"https://github.com/enes-alatas/pqc-ready/blob/v{__version__}/docs"
+_REPO = "https://github.com/enes-alatas/pqc-ready"
 
-METHODOLOGY_URL = f"{DOCS_URL}/METHODOLOGY.md"
+#: Linked from reports made by a build that is not a release.
+METHODOLOGY_URL = f"{_REPO}/blob/main/docs/METHODOLOGY.md"
+
+#: Said in reports made by a build that is not a release, whose rules may
+#: differ from every published version of the methodology.
+DEV_BUILD_NOTE = (
+    "**Made by a development build of pqc-ready, not a release.** The "
+    "methodology links point to the latest text, which may differ from the "
+    "rules this scan used."
+)
 
 _TLS_ANCHOR = "#21-tls-https-and-other-tls-services"
 
-_QUESTIONNAIRE_URL = f"{DOCS_URL}/QUESTIONNAIRE.md"
+_QUESTIONNAIRE_URL = f"{_REPO}/blob/main/docs/QUESTIONNAIRE.md"
+
+
+def release_docs(version: str) -> str | None:
+    """Our docs at the tag of release ``version``, or None for other builds.
+
+    A release (``0.1.0``) links to its tag ``v0.1.0``, so an old report keeps
+    pointing at the rules it was graded by (#121, docs/RELEASING.md). A
+    development build (``0.1.0.dev0``) has no tag.
+    """
+    if re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return f"{_REPO}/blob/v{version}/docs"
+    return None
+
 
 #: Where every product-specific statement below comes from. Each link
 #: names a tag or a document revision, not a branch, so an old
@@ -246,9 +265,15 @@ def render(scan: Mapping[str, Any], *, docs_url: str | None = None) -> str:
     """
     methodology_url = METHODOLOGY_URL
     questionnaire_url = _QUESTIONNAIRE_URL
+    dev_note: list[str] = []
     if docs_url is not None:
         methodology_url = f"{docs_url}/methodology"
         questionnaire_url = f"{docs_url}/questionnaire"
+    elif (tagged := release_docs(str(scan["pqc-ready"]))) is not None:
+        methodology_url = f"{tagged}/METHODOLOGY.md"
+        questionnaire_url = f"{tagged}/QUESTIONNAIRE.md"
+    else:
+        dev_note = [DEV_BUILD_NOTE, ""]
     out: list[str] = ["# Post-quantum readiness report", ""]
     tools = [f"pqc-ready {scan['pqc-ready']}"]
     tools += [f"{t} {scan[t]}" for t in ("OpenSSL", "OpenSSH") if t in scan]
@@ -258,6 +283,7 @@ def render(scan: Mapping[str, Any], *, docs_url: str | None = None) -> str:
         "**Domain ownership was not verified.** This report is a snapshot of "
         "what the scanned endpoints showed at that time, not a certification.",
         "",
+        *dev_note,
         "## Summary",
         "",
         "How to read the TLS results: **T1** connects the way current browsers "

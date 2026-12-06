@@ -16,7 +16,7 @@ from conftest import (
     needs_openssl,
 )
 
-from pqc_ready import __version__, report
+from pqc_ready import report
 from pqc_ready.cli import READY_CAVEAT, main, parse_target
 
 
@@ -497,10 +497,20 @@ def test_sources_name_a_tag_or_revision_not_a_branch() -> None:
         assert not url.endswith("draft-ietf-tls-mlkem/"), url
 
 
-def test_cli_report_links_our_docs_at_this_release_tag() -> None:
+def test_release_report_links_our_docs_at_its_tag() -> None:
     # #121, Enes: link to the release that made the report, never to main.
-    md = report.render(scan([tls("Ready")]))
-    tag = f"https://github.com/enes-alatas/pqc-ready/blob/v{__version__}/docs/"
+    md = report.render(scan([tls("Ready")]) | {"pqc-ready": "0.1.0"})
+    tag = "https://github.com/enes-alatas/pqc-ready/blob/v0.1.0/docs/"
     assert f"]({tag}METHODOLOGY.md#4-what-we-do-not-check)" in md
     assert f"]({tag}QUESTIONNAIRE.md)" in md
     assert "blob/main" not in md
+    assert report.DEV_BUILD_NOTE not in md
+
+
+@pytest.mark.parametrize("version", ["0.1.0.dev0", "0.2.0rc1", "0", "1.0.0/x"])
+def test_dev_build_report_says_so_and_links_main(version: str) -> None:
+    # No tag exists for these, so the link can't name the rules the scan used.
+    md = report.render(scan([tls("Ready")]) | {"pqc-ready": version})
+    assert report.DEV_BUILD_NOTE in md
+    assert f"]({report.METHODOLOGY_URL}#4-what-we-do-not-check)" in md
+    assert "/blob/v" not in md
