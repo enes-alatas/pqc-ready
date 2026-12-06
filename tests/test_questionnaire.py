@@ -236,3 +236,25 @@ def test_ssh_hybrid_partial_meaning_does_not_say_the_server_chooses() -> None:
     [line, _] = answers(scan(ssh_entries=[entry]))["Q21"]["answer"]
     assert "do not propose by default" in line
     assert "does not choose" not in line
+
+
+@pytest.mark.parametrize(
+    "t1",
+    [
+        {"offered": "-", "completed": False, "protocol": None, "group": None,
+         "error": "connect timed out"},
+        {"offered": "-", "completed": False, "protocol": None, "group": None,
+         "error": "handshake failure (TLS alert 40)"},
+        handshake(None),  # completed, but reported no group
+    ],
+)  # fmt: skip
+def test_q17_does_not_claim_a_choice_it_did_not_see(t1: dict[str, Any]) -> None:
+    # Could not test: T2 accepted a hybrid, but T1 showed no choice (#113).
+    entry = tls(
+        "Could not test", t1_preferred=t1, pq_groups_accepted=["SecP256r1MLKEM768"]
+    )
+    assert answers(scan([entry]))["Q17"]["answer"] == [
+        "TLS www.example.test:443: the server accepts the PQ/T hybrid "
+        "SecP256r1MLKEM768. Our browser-like handshake did not show which group "
+        "the server picks, so we could not observe what a browser gets."
+    ]

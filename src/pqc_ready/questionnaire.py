@@ -369,11 +369,19 @@ def _q17(scan: Scan) -> list[str]:
                 f"TLS {r['endpoint']}: yes, a browser-like client negotiated the "
                 f"PQ/T hybrid {t1}."
             )
-        elif accepted:
+        elif accepted and t1 is not None:
             lines.append(
                 f"TLS {r['endpoint']}: the server accepts the PQ/T hybrid "
                 + ", ".join(accepted)
                 + ", but did not choose it for a browser-like client."
+            )
+        elif accepted:
+            # T1 never showed a choice, so there is no "did not choose" (#113).
+            lines.append(
+                f"TLS {r['endpoint']}: the server accepts the PQ/T hybrid "
+                + ", ".join(accepted)
+                + ". Our browser-like handshake did not show which group the "
+                "server picks, so we could not observe what a browser gets."
             )
         elif r["grade"] == "Classical only":
             lines.append(f"TLS {r['endpoint']}: no PQ/T hybrid was negotiated.")
