@@ -19,7 +19,7 @@ from typing import Any
 
 from pqc_ready import questionnaire
 from pqc_ready.grading import refused
-from pqc_ready.probes.tls import Handshake
+from pqc_ready.probes.tls import T3_GROUPS, Handshake
 
 METHODOLOGY_URL = (
     "https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md"
@@ -422,6 +422,8 @@ def _tls_finding(r: Mapping[str, Any]) -> list[str]:
             + ".",
             "",
         ]
+    if source := cert_source(r):
+        out += [source, ""]
     out += _certificates(r["certificates"])
     return out + _recheck(r, ssh=False)
 
@@ -460,6 +462,39 @@ def _ssh_finding(s: Mapping[str, Any]) -> list[str]:
             "",
         ]
     return out + _recheck(s, ssh=True)
+
+
+def cert_source(r: Mapping[str, Any]) -> str | None:
+    """Where a TLS entry's certificate chain came from, when that needs saying.
+
+    Nothing for the usual case, T3. A scan from before #118 has no
+    ``certificates_from`` and gets nothing either.
+    """
+    if "certificates_from" not in r:
+        return None
+    source = r["certificates_from"]
+    if source is None:
+        if not r["pq_groups_accepted"]:
+            return None  # nothing completed; the grade already says so
+        return (
+            "No certificate observed: neither the classical-only handshake (T3) "
+            "nor the browser-like one (T1) completed."
+        )
+    if not r["certificates"]:
+        return f"No certificate observed: the {source} handshake showed no chain."
+    if source == "T1":
+        # Say "refused" only for a refusal (METHODOLOGY §2.1), not a timeout.
+        t3 = Handshake(**r["t3_baseline"])
+        why = (
+            "the server refused the classical-only one (T3)"
+            if refused(T3_GROUPS, t3)
+            else "the classical-only one (T3) did not complete"
+        )
+        return (
+            f"These certificates come from the browser-like handshake (T1), "
+            f"because {why}."
+        )
+    return None
 
 
 def _certificates(certs: Sequence[Mapping[str, Any]]) -> list[str]:

@@ -149,6 +149,7 @@ templates.env.globals["card_title"] = card_title
 templates.env.globals["handshake_strip"] = handshake_strip
 templates.env.globals["tls_advice"] = report.tls_advice
 templates.env.globals["cert_advice"] = report.cert_advice
+templates.env.globals["cert_source"] = report.cert_source
 templates.env.globals["tls_finding"] = report.tls_finding
 templates.env.globals["questionnaire"] = questionnaire
 templates.env.globals["minutes"] = minutes
