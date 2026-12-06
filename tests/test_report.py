@@ -53,7 +53,7 @@ def ssh(grade: str, **extra: Any) -> dict[str, Any]:
         "grade": grade,
         "basis": "Basis sentence.",
         "notes": [],
-        "completed": True,
+        "kexinit_seen": True,
         "kex": [],
         "pq_kex": [],
         "host_key_types": ["ssh-ed25519"],
@@ -478,3 +478,13 @@ def t3_failed(error: str) -> dict[str, Any]:
 )
 def test_cert_source(extra: dict[str, Any], expected: str | None) -> None:
     assert report.cert_source(tls("Ready", **extra)) == expected
+
+
+def test_ssh_ready_says_offers_not_uses() -> None:
+    # We read the server's list; no key exchange ran (#123).
+    md = report.render(scan([], [ssh("Ready", pq_kex=["mlkem768x25519-sha256"])]))
+    why = next(line for line in md.splitlines() if line.startswith("**Why it"))
+    assert "offers a hybrid post-quantum key exchange method" in why
+    assert "will choose it" in why
+    assert "we did not run a key exchange" in why
+    assert " use it" not in why

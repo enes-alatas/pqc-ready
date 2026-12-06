@@ -160,14 +160,18 @@ without the scan seeing it. Also not covered: what you will support in
 future, and when.
 
 **Q21, what the scan can say.** It gives each scanned public endpoint's
-grade at the scan time. **Ready** means a client with default modern
-settings got post-quantum key exchange. **Hybrid partial** means the
-server accepts post-quantum key exchange but does not choose it, so most
-clients still get classical key exchange
+grade at the scan time. For TLS, **Ready** means a client with default
+modern settings got post-quantum key exchange. For SSH, it means the
+server offers a method that current OpenSSH clients propose by default, so
+they will choose it; the scan reads the server's list and does not run a
+key exchange. **Hybrid partial** means the server accepts post-quantum
+key exchange but does not choose it, so most clients still get classical
+key exchange
 ([METHODOLOGY §3](METHODOLOGY.md#3-grades)). A **Classical only** endpoint
 that accepts PQC-only ML-KEM is described as such: browsers don't offer
-it, so most clients still get classical key exchange. Only Ready endpoints are
-described as having post-quantum key exchange in use. Whether these
+it, so most clients still get classical key exchange. Only TLS endpoints
+graded Ready are described as having post-quantum key exchange in use;
+SSH endpoints are described by what the server offers. Whether these
 endpoints are your production service is for you to state.
 *Not covered:* support arrangements, service-level agreements, and
 deployment guidance.

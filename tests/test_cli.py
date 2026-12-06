@@ -24,6 +24,7 @@ from pqc_ready.cli import (
     MLKEM1024_NOTE,
     OWNERSHIP_NOTE,
     READY_CAVEAT,
+    SshResult,
     Target,
     first_reachable,
     main,
@@ -36,7 +37,8 @@ from pqc_ready.cli import (
     to_json,
     write_text,
 )
-from pqc_ready.grading import Grade, Graded
+from pqc_ready.grading import Grade, Graded, grade_ssh
+from pqc_ready.probes.ssh import SshProbe
 from pqc_ready.report import ONE_ADDRESS_NOTE
 
 
@@ -428,3 +430,12 @@ def test_a_classical_server_shows_the_t3_chain_without_a_note(
     assert r.certificates
     data = to_json({"pqc-ready": "0"}, [r], [], datetime.now(UTC))
     assert report.cert_source(data["tls"][0]) is None
+
+
+def test_ssh_json_says_the_kexinit_was_seen_not_a_key_exchange() -> None:
+    # "completed" read as a finished key exchange, which never runs (#123).
+    probe = SshProbe(host="h", port=22, completed=True, kex=("curve25519-sha256",))
+    r = SshResult(target=Target("h", 22), probe=probe, graded=grade_ssh(probe))
+    [entry] = to_json({"pqc-ready": "0"}, [], [r], datetime.now(UTC))["ssh"]
+    assert entry["kexinit_seen"] is True
+    assert "completed" not in entry
