@@ -95,10 +95,29 @@ and signatures as information.
   **SLH-DSA** ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)) are the
   post-quantum signature standards.
 - **Hybrid** means a classical algorithm and a post-quantum one are combined,
-  for example X25519 + ML-KEM-768. An attacker has to break **both** to
-  recover the key, so a hybrid is never weaker than the classical algorithm
-  alone, and never weaker than the post-quantum one alone. Hybrids are what
-  browsers and OpenSSH deploy today.
+  for example X25519 + ML-KEM-768. In the hybrids we test, in TLS and SSH,
+  both shared secrets feed the key, so an attacker has to break **both** to
+  recover it. The standards for the TLS groups and the SSH ML-KEM methods
+  argue this, assuming the hash that combines the secrets behaves as
+  intended. For the sntrup761 method it is the stated design goal:
+  - TLS: [RFC 10024 §6](https://www.rfc-editor.org/rfc/rfc10024#section-6)
+    applies [RFC 9954 §6](https://www.rfc-editor.org/rfc/rfc9954#section-6).
+    The goal is a secret that "is secure as long as at least one of the
+    component key exchange algorithms is unbroken", and the TLS construction
+    is shown to keep it, under a stated assumption about its hash function.
+  - SSH, ML-KEM: [RFC 10042 §5](https://www.rfc-editor.org/rfc/rfc10042#section-5)
+    points to security proofs for its ML-KEM hybrids.
+  - SSH, sntrup761: [RFC 9941 §1](https://www.rfc-editor.org/rfc/rfc9941#section-1)
+    combines the two "in the intention that a hybrid would be secure if
+    either algorithms is secure". It cites no proof, and
+    [§4](https://www.rfc-editor.org/rfc/rfc9941#section-4) leaves its
+    combiner open to "the same kind of cryptographic scrutiny" as the
+    algorithms.
+
+  This is a property of these designs, not of every way to combine two
+  algorithms: RFC 10024 warns that "one cannot assume a similar
+  hybridization is secure in other protocols". Hybrids are what browsers and
+  OpenSSH deploy today.
 - **Why hybrid, not post-quantum alone.** On 30 November 2026, Anthropic
   published a theoretical quantum attack on structured lattices, the
   mathematics under ML-KEM and ML-DSA. The Cryptography Incident Review Group
