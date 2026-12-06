@@ -130,6 +130,29 @@ def test_grade_tls(p: TlsProbe, expected: Grade) -> None:
     assert grade_tls(p).grade is expected
 
 
+@pytest.mark.parametrize(
+    ("alert", "expected"),
+    [
+        ("handshake failure (TLS alert 40)", Grade.CLASSICAL_ONLY),
+        ("unsupported protocol (TLS alert 70)", Grade.CLASSICAL_ONLY),
+        ("insufficient security (TLS alert 71)", Grade.CLASSICAL_ONLY),
+        ("access denied (TLS alert 49)", Grade.COULD_NOT_TEST),
+        ("internal error (TLS alert 80)", Grade.COULD_NOT_TEST),
+        ("unrecognized name (TLS alert 112)", Grade.COULD_NOT_TEST),
+        ("certificate required (TLS alert 116)", Grade.COULD_NOT_TEST),
+        ("handshake failure (TLS alert 400)", Grade.COULD_NOT_TEST),
+    ],
+)
+def test_only_no_shared_parameters_alerts_are_a_refusal(
+    alert: str, expected: Grade
+) -> None:
+    # T3 completes, so the server speaks TLS; T2's alert decides (#117).
+    graded = grade_tls(probe(ok("X25519"), t2_failure=failed(alert)))
+    assert graded.grade is expected
+    if expected is Grade.COULD_NOT_TEST:
+        assert alert in graded.basis
+
+
 def test_basis_names_the_observation() -> None:
     graded = grade_tls(probe(ok("X25519"), ("X25519MLKEM768",)))
     assert "X25519MLKEM768" in graded.basis

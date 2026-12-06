@@ -5,8 +5,10 @@ observations do not fit a rule in §3, the grade is ``COULD_NOT_TEST``,
 never a best guess.
 """
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Final
 
 from pqc_ready.probes.ssh import DEFAULT_CLIENT_PQ_KEX, SshProbe
 from pqc_ready.probes.tls import PQ_GROUPS, Handshake, TlsProbe
@@ -26,16 +28,25 @@ class Graded:
     """Which observations led to the grade, in one sentence."""
 
 
+#: The alerts that mean "no shared parameters" (METHODOLOGY §2.1):
+#: handshake_failure and insufficient_security (RFC 8446 §4.1.1), and
+#: protocol_version, from a server that does not speak TLS 1.3 at all.
+REFUSAL_ALERTS: Final = frozenset({40, 70, 71})
+
+_ALERT: Final = re.compile(r"\(TLS alert (\d+)\)")
+
+
 def _refused(group: str, h: Handshake) -> bool:
     """True if the server answered the T2 handshake for ``group`` and said no.
 
-    Only a TLS alert from the server, or a handshake completed on another
-    group, is a refusal. A timeout or a failed connection says nothing about
-    key exchange.
+    Only a refusal alert (REFUSAL_ALERTS), or a handshake completed on
+    another group, is a refusal. Any other alert, a timeout or a failed
+    connection says nothing about key exchange.
     """
     if h.completed:
         return h.group is not None and h.group != group
-    return h.error is not None and "(TLS alert " in h.error
+    alert = _ALERT.search(h.error or "")
+    return alert is not None and int(alert[1]) in REFUSAL_ALERTS
 
 
 def _describe(h: Handshake) -> str:

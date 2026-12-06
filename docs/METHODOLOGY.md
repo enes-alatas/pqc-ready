@@ -163,6 +163,21 @@ and listed in the
 They exist only in **TLS 1.3**. A server that only speaks TLS 1.2 cannot
 offer them.
 
+**What counts as refusing a group in T2.** Only three answers from the
+server count:
+- `handshake_failure` (alert 40) or `insufficient_security` (alert 71).
+  These are the alerts a TLS 1.3 server must send when it shares no
+  parameters with the client
+  ([RFC 8446 §4.1.1](https://www.rfc-editor.org/rfc/rfc8446#section-4.1.1)).
+- `protocol_version` (alert 70), from a server that doesn't speak TLS 1.3,
+  so can't use the hybrid groups.
+- A handshake that completes on a different group.
+
+Any other alert, a timeout or a failed connection says nothing about key
+exchange. Then we don't know whether the server accepts the group. The
+endpoint is graded **Could not test**, unless another observation already
+settles the grade: T1 picks a hybrid, or T2 accepts another hybrid group.
+
 **What we record:** the TLS version, the negotiated group, and the raw tool
 output. The raw output is kept as evidence.
 
@@ -234,7 +249,7 @@ Each endpoint gets exactly one grade.
 | **Ready** | T1 negotiates a hybrid ML-KEM group. A modern client gets post-quantum key exchange by default. | The server offers `mlkem768x25519-sha256` or an `sntrup761x25519` method. Current OpenSSH clients propose these by default, so they get post-quantum key exchange. |
 | **Hybrid partial** | T1 picks a classical group, but T2 shows the server accepts a hybrid ML-KEM group. The server can do it but does not prefer it, so most clients still get classical key exchange. | The server offers only the other [§2.2](#22-ssh) methods (`mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384`). Current OpenSSH clients do not propose them by default, so most clients still get classical key exchange. |
 | **Classical only** | No probe negotiates a hybrid ML-KEM group, including TLS 1.2-only servers. A server that accepts only pure ML-KEM gets this grade too, with a note (below). | No post-quantum method is offered. |
-| **Could not test** | The endpoint did not answer, or the handshake failed for a reason that is not about key exchange. This includes T1 failing while T2 succeeds: the server accepts a hybrid ML-KEM group, but we could not see what a normal client gets, so the report shows both results instead of a grade. We never guess a grade. | Same. |
+| **Could not test** | The endpoint did not answer, or the handshake failed for a reason that is not about key exchange. This includes a T2 handshake that failed without a refusal ([§2.1](#21-tls-https-and-other-tls-services)), and T1 failing while T2 succeeds: the server accepts a hybrid ML-KEM group, but we could not see what a normal client gets, so the report shows both results instead of a grade. We never guess a grade. | Same. |
 
 **What "Ready" means, and what it does not.** "Ready" means that traffic to
 this endpoint is protected against "harvest now, decrypt later", **if** the
