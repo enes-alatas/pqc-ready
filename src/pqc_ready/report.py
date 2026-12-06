@@ -31,19 +31,21 @@ _QUESTIONNAIRE_URL = (
     "https://github.com/enes-alatas/pqc-ready/blob/main/docs/QUESTIONNAIRE.md"
 )
 
-#: Where every product-specific statement below comes from.
+#: Where every product-specific statement below comes from. Each link
+#: names a tag or a document revision, not a branch, so an old
+#: report keeps pointing at the text it relied on (#121).
 SOURCES: Sequence[tuple[str, str]] = (
     (
         "OpenSSL 3.5 changes: default TLS groups start with X25519MLKEM768",
-        "https://github.com/openssl/openssl/blob/openssl-3.5/CHANGES.md",
+        "https://github.com/openssl/openssl/blob/openssl-3.5.0/CHANGES.md#L116-L121",
     ),
     (
         "nginx: ssl_ecdh_curve is passed to OpenSSL's group list",
-        "https://github.com/nginx/nginx/blob/master/src/event/ngx_event_openssl.c",
+        "https://github.com/nginx/nginx/blob/release-1.31.10/src/event/ngx_event_openssl.c#L1799",
     ),
     (
         "OpenSSH: default key exchange list starts with mlkem768x25519-sha256",
-        "https://github.com/openssh/openssh-portable/blob/master/myproposal.h",
+        "https://github.com/openssh/openssh-portable/blob/V_10_0_P1/myproposal.h#L27-L28",
     ),
     (
         "RFC 10024: hybrid ML-KEM key agreement for TLS 1.3",
@@ -56,7 +58,7 @@ SOURCES: Sequence[tuple[str, str]] = (
     (
         "draft-ietf-tls-mlkem: pure ML-KEM key agreement for TLS 1.3 "
         "(approved, not yet an RFC)",
-        "https://datatracker.ietf.org/doc/draft-ietf-tls-mlkem/",
+        "https://datatracker.ietf.org/doc/html/draft-ietf-tls-mlkem-11",
     ),
 )
 

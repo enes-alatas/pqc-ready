@@ -488,3 +488,10 @@ def test_ssh_ready_says_offers_not_uses() -> None:
     assert "will choose it" in why
     assert "we did not run a key exchange" in why
     assert " use it" not in why
+
+
+def test_sources_name_a_tag_or_revision_not_a_branch() -> None:
+    # #121: a moving branch can later say something else than the report relied on.
+    for _, url in report.SOURCES:
+        assert not re.search(r"/(blob|tree)/(main|master|openssl-\d+\.\d+)/", url), url
+        assert not url.endswith("draft-ietf-tls-mlkem/"), url
