@@ -161,9 +161,12 @@
   {% if r.pq_groups_accepted %}
   <p class="muted">Post-quantum groups the server accepts: {% for g in r.pq_groups_accepted %}<code>{{ g }}</code>{{ ", " if not loop.last }}{% endfor %}.</p>
   {% endif %}
-  {% if r.certificates %}
+  {% set source = cert_source(r) %}
+  {% if r.certificates or source %}
   <h2>Certificates</h2>
   <p class="muted small">Information only: certificates do not change the grade (<a href="https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md#23-certificates">why</a>).</p>
+  {% if source %}<p>{{ source }}</p>{% endif %}
+  {% if r.certificates %}
   <div class="tbl"><table>
     <thead><tr><th>#</th><th>Subject</th><th>Key</th><th>Signature</th><th>Valid until</th><th>Flags</th></tr></thead>
     <tbody>
@@ -179,6 +182,7 @@
     </tbody>
   </table></div>
   {% for todo in cert_advice(r.certificates) %}<p>{{ todo }}</p>{% endfor %}
+  {% endif %}
   {% endif %}
 </section>
 {% set entries = questionnaire.build(s) %}

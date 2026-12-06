@@ -87,6 +87,8 @@ class TlsResult:
     probe: tls.TlsProbe
     graded: Graded
     certificates: list[CertResult]
+    certificates_from: str | None = None
+    """"T3", or "T1" when T3 did not complete; None if neither did (#118)."""
     address: str | None = None
     """The one IP address every handshake went to; None if none was found."""
 
@@ -212,8 +214,15 @@ def scan_tls(
         timeout=timeout,
     )
     certificates = []
-    if probe.baseline.completed:
-        for pem in cert.split_chain(probe.baseline.raw):
+    # The chain comes from T3, or from T1 when the server refused T3, as a
+    # server that accepts only hybrid groups does (METHODOLOGY §2.3).
+    source, certificates_from = next(
+        ((h, name) for h, name in ((probe.baseline, "T3"), (probe.preferred, "T1"))
+         if h.completed),
+        (None, None),
+    )  # fmt: skip
+    if source is not None:
+        for pem in cert.split_chain(source.raw):
             try:
                 facts = cert.describe(pem, openssl=openssl)
             except (ValueError, subprocess.SubprocessError) as exc:
@@ -225,6 +234,7 @@ def scan_tls(
         probe=probe,
         graded=grade_tls(probe),
         certificates=certificates,
+        certificates_from=certificates_from,
         address=address,
     )
 
@@ -344,6 +354,16 @@ def write_text(
             r.graded, r.probe.pq_groups_accepted, r.probe.pure_mlkem_accepted
         ):
             out.write(f"  Note: {note}\n")
+        source = report.cert_source(
+            {
+                "certificates_from": r.certificates_from,
+                "certificates": r.certificates,
+                "pq_groups_accepted": r.probe.pq_groups_accepted,
+                "t3_baseline": handshake_json(r.probe.baseline),
+            }
+        )
+        if source:
+            out.write(f"  {source}\n")
         for i, c in enumerate(r.certificates):
             if c.facts is None:
                 out.write(f"  Certificate {i}: could not be read ({c.error})\n")
@@ -369,21 +389,23 @@ def write_text(
             out.write(f"  Note: {note}\n")
 
 
+def handshake_json(h: tls.Handshake) -> dict[str, Any]:
+    """One handshake as the JSON records it (no raw output)."""
+    return {
+        "offered": h.offered,
+        "completed": h.completed,
+        "protocol": h.protocol,
+        "group": h.group,
+        "error": h.error,
+    }
+
+
 def to_json(
     header: dict[str, str],
     tls_results: Sequence[TlsResult],
     ssh_results: Sequence[SshResult],
     now: datetime,
 ) -> dict[str, Any]:
-    def handshake(h: tls.Handshake) -> dict[str, Any]:
-        return {
-            "offered": h.offered,
-            "completed": h.completed,
-            "protocol": h.protocol,
-            "group": h.group,
-            "error": h.error,
-        }
-
     def certificate(c: CertResult) -> dict[str, Any]:
         if c.facts is None:
             return {"error": c.error}
@@ -415,11 +437,16 @@ def to_json(
                 "notes": notes(
                     r.graded, r.probe.pq_groups_accepted, r.probe.pure_mlkem_accepted
                 ),
-                "t1_preferred": handshake(r.probe.preferred),
-                "t2_supported": {g: handshake(h) for g, h in r.probe.supported.items()},
-                "t2_pure_mlkem": {g: handshake(h) for g, h in r.probe.pure.items()},
-                "t3_baseline": handshake(r.probe.baseline),
+                "t1_preferred": handshake_json(r.probe.preferred),
+                "t2_supported": {
+                    g: handshake_json(h) for g, h in r.probe.supported.items()
+                },
+                "t2_pure_mlkem": {
+                    g: handshake_json(h) for g, h in r.probe.pure.items()
+                },
+                "t3_baseline": handshake_json(r.probe.baseline),
                 "certificates": [certificate(c) for c in r.certificates],
+                "certificates_from": r.certificates_from,
             }
             for r in tls_results
         ],

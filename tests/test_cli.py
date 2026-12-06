@@ -389,3 +389,42 @@ def test_the_search_takes_at_most_one_timeout() -> None:
     assert first_reachable(addresses, 443, 10, drops) == "192.0.2.1"
     assert [a for a, _ in tried] == addresses[:MAX_TRIED]
     assert sum(t for _, t in tried) == pytest.approx(10)
+
+
+@needs_openssl
+def test_a_hybrid_only_server_still_shows_its_certificate(
+    tls_server: ServerFactory,
+) -> None:
+    # The server refuses T3 (classical groups only), so the chain comes
+    # from T1, and the report says so (#118).
+    port = tls_server("-groups", "X25519MLKEM768")
+    r = scan_tls(Target("127.0.0.1", port), openssl=OPENSSL, timeout=10)
+    assert r.graded.grade is Grade.READY
+    assert not r.probe.baseline.completed
+    assert r.certificates_from == "T1"
+    assert r.certificates
+    assert r.certificates[0].facts is not None
+    now = datetime.now(UTC)
+    header = {"pqc-ready": "0", "OpenSSL": "3.5", "scanned": "-", "from": "a test"}
+    source = (
+        "These certificates come from the browser-like handshake (T1), because "
+        "the server refused the classical-only one (T3)."
+    )
+    out = StringIO()
+    write_text(out, header, [r], [], now)
+    assert f"  {source}\n  Certificate 0: " in out.getvalue()
+    data = to_json(header, [r], [], now)
+    assert data["tls"][0]["certificates_from"] == "T1"
+    assert source in report.render(data)
+
+
+@needs_openssl
+def test_a_classical_server_shows_the_t3_chain_without_a_note(
+    tls_server: ServerFactory,
+) -> None:
+    port = tls_server("-groups", "X25519")
+    r = scan_tls(Target("127.0.0.1", port), openssl=OPENSSL, timeout=10)
+    assert r.certificates_from == "T3"
+    assert r.certificates
+    data = to_json({"pqc-ready": "0"}, [r], [], datetime.now(UTC))
+    assert report.cert_source(data["tls"][0]) is None

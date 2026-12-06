@@ -424,3 +424,57 @@ def test_classical_only_ssh_says_what_was_recognised() -> None:
         "The server offers none of the post-quantum key exchange methods we "
         "recognise, so OpenSSH clients get classical key exchange."
     ) in md
+
+
+def t3_failed(error: str) -> dict[str, Any]:
+    return {"offered": "-", "completed": False,
+            "protocol": None, "group": None, "error": error}  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ({}, None),  # a scan from before #118
+        ({"certificates_from": "T3", "certificates": [{"error": "x"}]}, None),
+        (
+            {
+                "certificates_from": "T1",
+                "certificates": [{"error": "x"}],
+                "t3_baseline": t3_failed("handshake failure (TLS alert 40)"),
+            },
+            "These certificates come from the browser-like handshake (T1), "
+            "because the server refused the classical-only one (T3).",
+        ),
+        (
+            # A timeout is not a refusal (review of #135).
+            {
+                "certificates_from": "T1",
+                "certificates": [{"error": "x"}],
+                "t3_baseline": t3_failed("connect timed out"),
+            },
+            "These certificates come from the browser-like handshake (T1), "
+            "because the classical-only one (T3) did not complete.",
+        ),
+        (
+            {
+                "certificates_from": "T1",
+                "certificates": [{"error": "x"}],
+                "t3_baseline": t3_failed("internal error (TLS alert 80)"),
+            },
+            "These certificates come from the browser-like handshake (T1), "
+            "because the classical-only one (T3) did not complete.",
+        ),
+        (
+            {"certificates_from": "T3"},
+            "No certificate observed: the T3 handshake showed no chain.",
+        ),
+        (
+            {"certificates_from": None, "pq_groups_accepted": ["X25519MLKEM768"]},
+            "No certificate observed: neither the classical-only handshake (T3) "
+            "nor the browser-like one (T1) completed.",
+        ),
+        ({"certificates_from": None}, None),  # nothing completed at all
+    ],
+)
+def test_cert_source(extra: dict[str, Any], expected: str | None) -> None:
+    assert report.cert_source(tls("Ready", **extra)) == expected

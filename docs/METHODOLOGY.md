@@ -147,7 +147,7 @@ post-quantum hybrid key exchange?
 |---|---|---|
 | T1 *preferred* | `X25519MLKEM768` and `X25519`, with a key share for each, PQ listed first. It also lists `secp256r1` and `secp384r1` without key shares. This is the same shape that current Chrome and Firefox send.¹ | Which group the server **picks** when a modern client offers both. |
 | T2 *supported* | Each PQ group on its own, over TLS 1.3 only: `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`. Then each pure ML-KEM group the same way: `MLKEM512`, `MLKEM768`, `MLKEM1024`. | Whether the server **can** do PQ key exchange at all, and which groups. Pure ML-KEM is information only ([§3](#3-grades)). |
-| T3 *baseline* | Only classical groups. | That the endpoint speaks TLS at all, its TLS version, and its certificate ([§2.3](#23-certificates)). |
+| T3 *baseline* | Only classical groups. | That the endpoint speaks TLS at all, its TLS version, and its certificate ([§2.3](#23-certificates)). A server that accepts only post-quantum groups refuses T3; then the certificate comes from T1. |
 
 ¹ A TLS 1.2 server with an ECDSA certificate refuses a client that does not
 list its certificate's curve
@@ -220,6 +220,9 @@ do not change the grade.
 ### 2.3 Certificates
 
 For each TLS endpoint we record the certificate chain the server presents.
+We read it from T3. A server that accepts only post-quantum groups refuses
+T3, so then we read it from T1, and the report says so. If neither
+completes, we record no certificate.
 For each certificate we record:
 
 - the subject's public key type and size (for example RSA-2048, ECDSA

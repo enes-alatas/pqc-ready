@@ -269,7 +269,9 @@ def probe_tls(
         host=host,
         port=port,
         openssl_version=".".join(map(str, version)),
-        preferred=run(T1_GROUPS),
+        # T1 asks for the chain too: a server that refuses T3 (hybrid groups
+        # only) still shows its certificate there (#118).
+        preferred=run(T1_GROUPS, showcerts=True),
         supported={g: run(g, tls13_only=True) for g in PQ_GROUPS},
         baseline=run(T3_GROUPS, showcerts=True),
         pure={g: run(g, tls13_only=True) for g in PURE_MLKEM_GROUPS},

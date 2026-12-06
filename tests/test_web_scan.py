@@ -1086,3 +1086,33 @@ def test_reports_are_kept_up_to_max_kept(fake: FakeScan) -> None:
             if i < 10:
                 assert all(kept), f"{kept.count(False)} dropped at {i + 1} of 10"
         assert kept == [False] + [True] * 10
+
+
+def test_the_page_says_where_the_certificates_came_from() -> None:
+    # A hybrid-only server refuses T3; its chain comes from T1 (#118).
+    t3 = {"offered": "-", "completed": False, "protocol": None, "group": None,
+          "error": "handshake failure (TLS alert 40)"}  # fmt: skip
+    entry = tls_json(
+        "Ready", certificates=[LEAF], certificates_from="T1", t3_baseline=t3
+    )
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert (
+        "<p>These certificates come from the browser-like handshake (T1), "
+        "because the server refused the classical-only one (T3).</p>"
+    ) in page
+    assert "<h2>Certificates</h2>" in page
+
+
+def test_no_certificate_observed_is_said_without_a_table() -> None:
+    entry = tls_json(
+        "Could not test",
+        certificates=[],
+        certificates_from=None,
+        pq_groups_accepted=["X25519MLKEM768"],
+    )
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert "<h2>Certificates</h2>" in page
+    assert "No certificate observed: neither the classical-only handshake" in page
+    assert "<th>Subject</th>" not in page
