@@ -1,6 +1,7 @@
 # The pqc-ready CLI with the tools it needs: OpenSSL 3.5 and OpenSSH 10.0
-# from Debian 13 (trixie). The base image is pinned by digest; change it on
-# purpose, in its own PR. Digests:
+# from Debian 13 (trixie). `docker build .` gives the CLI image;
+# `docker build --target web .` gives the web app. The base image is pinned
+# by digest; change it on purpose, in its own PR. Digests:
 # https://github.com/docker-library/repo-info/blob/master/repos/debian/remote/trixie-slim.md
 # The Debian packages are not pinned: apt installs the current trixie and
 # trixie-security versions at build time, so a rebuild picks up security
@@ -20,6 +21,32 @@ RUN cd /src && python3 -m hatchling build -t wheel -d /dist \
  && python3 -m venv /opt/pqc-ready \
  && /opt/pqc-ready/bin/pip install --no-index --no-deps /dist/*.whl
 
+# The web app: the same install plus its dependencies from
+# requirements-web.txt, which pins every package by hash (CI checks it
+# against uv.lock). Wheels only, so nothing is compiled.
+FROM build AS build-web
+COPY requirements-web.txt /src/
+RUN /opt/pqc-ready/bin/pip install --no-deps --require-hashes --only-binary :all: \
+    -r /src/requirements-web.txt
+
+FROM ${BASE} AS web
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends python3 openssl ca-certificates \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --create-home --uid 10001 scanner
+COPY --from=build-web /opt/pqc-ready /opt/pqc-ready
+USER scanner
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s \
+  CMD ["/opt/pqc-ready/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4)"]
+# One process: the scan queue and the scan limits live in its memory.
+# --proxy-headers takes the client address from X-Forwarded-For only when
+# the request comes from an address in FORWARDED_ALLOW_IPS (uvicorn's
+# setting, default 127.0.0.1): set it to the reverse proxy's address.
+ENTRYPOINT ["/opt/pqc-ready/bin/uvicorn", "pqc_ready.web:app", "--proxy-headers", "--no-server-header"]
+CMD ["--host", "0.0.0.0", "--port", "8000"]
+
+# The CLI, the default target.
 FROM ${BASE}
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 openssl openssh-client ca-certificates \

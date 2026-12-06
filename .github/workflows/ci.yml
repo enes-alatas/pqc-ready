@@ -26,6 +26,11 @@ jobs:
           ssh -V
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - run: uv sync --locked
+      - name: requirements-web.txt matches uv.lock
+        run: |
+          cp requirements-web.txt /tmp/committed.txt
+          uv export --locked --extra web --no-dev --no-emit-project -q -o requirements-web.txt
+          diff /tmp/committed.txt requirements-web.txt
       - name: Format
         run: uv run ruff format --check .
       - name: Lint
@@ -49,3 +54,18 @@ jobs:
         run: docker run --rm pqc-ready:ci --version
       - name: Smoke test against a local TLS server and sshd
         run: scripts/image-smoke.sh pqc-ready:ci
+      - name: Build the web image
+        run: docker build --target web -t pqc-ready-web:ci .
+      - name: Web image runs as a non-root user and serves the start page
+        run: |
+          test "$(docker run --rm --entrypoint id pqc-ready-web:ci -u)" = 10001
+          docker run -d --name web -p 127.0.0.1:8000:8000 --health-interval 2s pqc-ready-web:ci
+          for i in $(seq 30); do curl -fsS http://127.0.0.1:8000/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8000/ | grep -q 'action="/scan"'
+          # The image's own HEALTHCHECK, run every 2 s here instead of 30 s.
+          for i in $(seq 15); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' web)
+            [ "$status" = healthy ] && break; sleep 2
+          done
+          test "$status" = healthy
+          docker rm -f web
