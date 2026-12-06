@@ -23,6 +23,10 @@ from pqc_ready.probes import cert, ssh, tls
 
 OWNERSHIP_NOTE = "Domain ownership was not verified (METHODOLOGY.md §5)."
 
+#: The steps ``scan_tls`` reports to ``on_step``, in order: each handshake,
+#: then reading the certificate chain.
+TLS_STEPS = (*tls.STEPS, "certificates")
+
 #: Shown next to every Ready grade (METHODOLOGY.md §3).
 READY_CAVEAT = (
     "Ready covers key exchange only: traffic is protected against "
@@ -192,8 +196,11 @@ def scan_tls(
     address: str | None = None,
     resolver: Resolver = resolve,
     reachable: Reachable = tcp_accepts,
+    on_step: Callable[[str], None] | None = None,
 ) -> TlsResult:
     """Probe and grade ``target``, every handshake at one IP address.
+
+    ``on_step`` hears each name in ``TLS_STEPS`` as that step starts.
 
     The handshakes go to ``address`` with SNI set to the target's name. A
     caller that has checked the address (the web app, METHODOLOGY.md §5)
@@ -212,7 +219,10 @@ def scan_tls(
         servername=None if tls.is_ip(target.host) else target.host,
         openssl=openssl,
         timeout=timeout,
+        on_step=on_step,
     )
+    if on_step is not None:
+        on_step("certificates")
     certificates = []
     # The chain comes from T3, or from T1 when the server refused T3, as a
     # server that accepts only hybrid groups does (METHODOLOGY §2.3).

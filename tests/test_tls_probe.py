@@ -254,3 +254,15 @@ def test_t1_and_t3_check_after_the_handshake(
     p = tls.probe_tls("127.0.0.1", port, openssl=OPENSSL, timeout=10)
     assert p.preferred.refused_after == REQUIRED
     assert p.baseline.refused_after == REQUIRED
+
+
+@needs_openssl
+def test_on_step_names_each_handshake_as_it_starts(tls_server: ServerFactory) -> None:
+    # #149: the web page's progress comes from these calls.
+    port = tls_server("-groups", "X25519MLKEM768:X25519")
+    seen: list[str] = []
+    p = tls.probe_tls(
+        "127.0.0.1", port, openssl=OPENSSL, timeout=10, on_step=seen.append
+    )
+    assert seen == list(tls.STEPS)
+    assert p.preferred.group == "X25519MLKEM768"

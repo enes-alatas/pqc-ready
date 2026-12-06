@@ -323,3 +323,17 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 }
 @media (max-width: 808px) { .doc { margin: 0 24px; } }
 @media (max-width: 400px) { .doc { margin: 0 16px; } }
+
+/* Steps of a running scan (#149): done, now, still to come. */
+.steps { width: max-content; max-width: 100%; margin: 28px auto 0; text-align: left;
+  font-size: 14px; color: var(--tx-3); }
+.steps li { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; }
+.steps span { min-width: 0; overflow-wrap: anywhere; }
+.steps i { flex: none; width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--line-2);
+  transform: translateY(-1px); }
+.steps .done { color: var(--tx-2); }
+.steps .done i { background: var(--tx-2); border-color: var(--tx-2); }
+.steps .now { color: var(--tx); }
+.steps .now i { border-color: var(--tx); animation: pulse 1.6s ease-in-out infinite; }
+.steps code { font-family: var(--mono); font-size: 12.5px; color: inherit; }
+@media (prefers-reduced-motion: reduce) { .steps .now i { animation: none; } }
