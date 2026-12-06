@@ -4,8 +4,9 @@
 [Usage](#usage) and [Web app](#web-app)).
 
 pqc-ready checks how ready a vendor's public endpoints are for post-quantum
-cryptography, then writes a report that the vendor can hand to customers and
-procurement teams. You can think of it as "SSL Labs for post-quantum".
+cryptography, then writes a report that the vendor can share with the
+organisations and procurement teams that ask about it. You can think of it as
+"SSL Labs for post-quantum".
 
 ## What it will do (v1)
 

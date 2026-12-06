@@ -4,7 +4,8 @@
 > suggested answers (`pqc_ready.questionnaire`) follow this document; a test
 > checks that the question texts and coverage match it.
 
-Customers and procurement teams ask vendors "are you post-quantum ready?".
+Procurement teams and other organisations ask vendors "are you post-quantum
+ready?".
 This document maps one public list of those questions to what a pqc-ready
 scan actually observes. It covers all of them, including the many a scan
 cannot answer.
@@ -103,7 +104,7 @@ origin, and data at rest.
 **Q13, what the scan can say.** For each scanned TLS endpoint, it says
 whether the server accepts the higher-strength hybrid `SecP384r1MLKEM1024`
 (ML-KEM-1024) in probe T2, so a client that chooses it gets it.
-*Not covered:* any other setting customers can choose, such as key sizes,
+*Not covered:* any other setting users can choose, such as key sizes,
 certificate types, or options inside your product. The scan only sees key
 exchange on scanned endpoints.
 
@@ -182,7 +183,7 @@ picked a hybrid group when offered the same groups current browsers offer,
 so nothing has to be switched on at the server side. For SSH, the server
 offers the post-quantum method to every client. In both cases the client
 must also support it, and we do not test clients.
-*Not covered:* anything customers must do in your product itself, such as
+*Not covered:* anything users must do in your product itself, such as
 settings, agents, or integrations.
 
 ## Communicate with vendors and educate relevant stakeholders
@@ -201,8 +202,8 @@ settings, agents, or integrations.
 ## Other questions (ours, not from the publication)
 
 > **Status: proposed.** Not yet in the report. These questions are not
-> from the ASD/CISA publication above. We wrote them because customers
-> have started asking them. The same five rules apply: the answer lines
+> from the ASD/CISA publication above. We wrote them because people
+> evaluating vendors have started asking them. The same five rules apply: the answer lines
 > state only what the probes observed.
 
 | # | Question | Coverage |

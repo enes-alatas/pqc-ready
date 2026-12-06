@@ -179,9 +179,7 @@ def test_ssh_endpoint() -> None:
         "SSH git.example.test:22 offers mlkem768x25519-sha256."
     )
     assert "to every client" in a["Q24"]["answer"][0]
-    assert a["Q24"]["answer"][-1] == (
-        "In every case the customer's client must also support it."
-    )
+    assert a["Q24"]["answer"][-1] == ("In every case the client must also support it.")
 
 
 # --- in the Markdown report ----------------------------------------------------

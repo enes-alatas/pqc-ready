@@ -5,9 +5,9 @@ change to it needs the maintainer's sign-off.*
 
 This page explains what pqc-ready checks, how it checks it, how it grades
 the result, and what it does **not** check. It is written for the people who
-read the reports: security teams, procurement, and customers. Every claim
-links to its source. If something on this page is wrong, please open an
-issue with the "Documentation" form.
+read the reports: security teams, procurement, and anyone who relies on the
+vendor. Every claim links to its source. If something on this page is wrong,
+please open an issue with the "Documentation" form.
 
 ---
 
