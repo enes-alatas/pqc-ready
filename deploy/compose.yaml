@@ -1,0 +1,55 @@
+# Runs the pqc-ready web app behind Caddy, which serves HTTPS for the
+# domain in .env and gets its certificate automatically. See docs/DEPLOY.md.
+#
+# Both services use the host's network:
+# - Caddy sees each visitor's real IPv4 or IPv6 address, which the
+#   per-visitor scan limit counts.
+# - The web app can scan IPv6-only servers.
+# The web app listens on 127.0.0.1 only, so it can be reached only through Caddy.
+
+# Docker keeps each container's log in at most three 10 MB files.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    build:
+      context: ..
+      target: web
+    image: pqc-ready-web
+    network_mode: host
+    # No access log: visitor addresses are kept only in memory, for the limit.
+    command: ["--host", "127.0.0.1", "--port", "8000", "--no-access-log"]
+    environment:
+      PQC_READY_FROM: ${PQC_READY_FROM:?set PQC_READY_FROM in .env}
+      PQC_READY_SCANS_PER_HOUR: ${PQC_READY_SCANS_PER_HOUR:-10}
+      PQC_READY_REUSE_SECONDS: ${PQC_READY_REUSE_SECONDS:-120}
+      # Trust X-Forwarded-For only from Caddy, on this machine.
+      FORWARDED_ALLOW_IPS: "127.0.0.1"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: *logging
+    restart: unless-stopped
+
+  caddy:
+    # Pinned by digest: https://github.com/docker-library/repo-info/blob/master/repos/caddy/remote/2.11.9-alpine.md
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    network_mode: host
+    environment:
+      PQC_READY_DOMAIN: ${PQC_READY_DOMAIN:?set PQC_READY_DOMAIN in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [web]
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

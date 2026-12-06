@@ -1,0 +1,15 @@
+# The domain comes from PQC_READY_DOMAIN in .env. Nothing here names one.
+{
+	# With host networking, the admin API would listen on the host's
+	# 127.0.0.1:2019 without authentication. To change this file, restart
+	# Caddy: docker compose restart caddy
+	admin off
+}
+
+{$PQC_READY_DOMAIN} {
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	# Caddy replaces any X-Forwarded-For a visitor sends with the address
+	# it sees, so a visitor cannot pick their own address for the limit.
+	reverse_proxy 127.0.0.1:8000
+}

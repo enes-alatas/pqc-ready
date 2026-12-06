@@ -8,6 +8,7 @@ build/
 *.egg-info/
 .env
 .env.*
+!.env.example
 # scan output written during local runs
 /out/
 .mypy_cache/

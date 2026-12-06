@@ -69,3 +69,14 @@ jobs:
           done
           test "$status" = healthy
           docker rm -f web
+      - name: Deploy kit serves the app over HTTPS through Caddy
+        working-directory: deploy
+        run: |
+          printf 'PQC_READY_DOMAIN=localhost\nPQC_READY_FROM=CI\n' > .env
+          docker compose up -d --build
+          for i in $(seq 60); do curl -fsSk https://localhost/healthz && break; sleep 2; done
+          curl -fsSk https://localhost/ | grep -q 'action="/scan"'
+          curl -fsS -o /dev/null http://127.0.0.1:8000/healthz
+          # Caddy's admin API is off, so nothing listens on the host's :2019.
+          if curl -s -o /dev/null http://127.0.0.1:2019/config/; then exit 1; fi
+          docker compose down
