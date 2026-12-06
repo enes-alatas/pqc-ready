@@ -1,0 +1,40 @@
+name: issue-type
+
+# Every issue carries exactly one type label (docs/CONVENTIONS.md). The forms
+# add it; an issue filed through the API may not. A failed run on an issue is
+# easy to miss, so this marks the issue itself with `needs-type` instead.
+
+on:
+  issues:
+    types: [opened, reopened, labeled, unlabeled]
+
+permissions:
+  issues: write
+
+concurrency:
+  group: issue-type-${{ github.event.issue.number }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Exactly one type label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: |
+          set -euo pipefail
+          # Read the labels now, not from the event: they may have changed.
+          read -r count flagged < <(gh issue view "$ISSUE" --json labels --jq '
+            "\([.labels[].name
+                | select(IN("bug", "new feature", "improvement", "chore",
+                            "documentation"))] | length) \(any(.labels[]; .name == "needs-type"))"')
+          if [ "$count" -eq 1 ]; then
+            if [ "$flagged" = true ]; then
+              gh issue edit "$ISSUE" --remove-label needs-type
+            fi
+          elif [ "$flagged" = false ]; then
+            gh issue edit "$ISSUE" --add-label needs-type
+            gh issue comment "$ISSUE" --body "This issue has $count type labels. It needs exactly one: \`bug\`, \`new feature\`, \`improvement\`, \`chore\` or \`documentation\` (docs/CONVENTIONS.md). Add or remove labels, and \`needs-type\` goes away by itself."
+          fi

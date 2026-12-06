@@ -27,7 +27,11 @@ ADR for it instead (`docs/adr/`).*
   - Don't use closing keywords in commit messages. Only the PR body closes
     issues (`Closes #n`).
 - **Issues** are filed through a form, and each carries exactly one type
-  label. A feature lists its acceptance scenarios as
+  label: `bug`, `new feature`, `improvement`, `chore` or `documentation`.
+  An issue filed outside the forms (`gh issue create`, the API) passes
+  that label itself, for example `--label bug`. The `issue-type` workflow
+  marks an issue without exactly one type label with `needs-type`. A
+  feature lists its acceptance scenarios as
   `WHEN <situation> THEN <what is seen>`.
 - **Every change starts with an issue that explains why.** The issue holds
   the rationale: what is wrong or missing, and why it matters. No issue, no

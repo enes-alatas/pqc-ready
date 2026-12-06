@@ -1,0 +1,18 @@
+name: Improvement
+description: Make something that already works clearer, safer or easier to use
+labels: ["improvement"]
+body:
+  - type: textarea
+    id: now
+    attributes:
+      label: What happens now
+      description: The current behavior, and why it falls short.
+    validations:
+      required: true
+  - type: textarea
+    id: better
+    attributes:
+      label: What would be better
+      description: The change you propose, and how we would see it worked.
+    validations:
+      required: true

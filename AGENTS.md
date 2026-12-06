@@ -5,7 +5,10 @@ to it.
 
 - Read `docs/CONVENTIONS.md` before committing. The commit and PR rules are
   enforced in review.
-- Every change needs an issue that explains why, filed before the PR.
+- Every change needs an issue that explains why, filed before the PR. An
+  issue filed with `gh issue create` or the API carries exactly one type
+  label (`--label bug`, `new feature`, `improvement`, `chore` or
+  `documentation`), as the forms would add.
 - Read the accepted decisions in `docs/adr/` before proposing scope, a plan
   or a roadmap. They are settled. Changing one takes a new ADR, not a
   workaround.
