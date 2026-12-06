@@ -9,7 +9,7 @@ pytest.importorskip("starlette", reason="the web extra is not installed")
 
 from starlette.testclient import TestClient
 
-from pqc_ready import report
+from pqc_ready import questionnaire, report
 from pqc_ready.web import create_app, docs
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
@@ -58,7 +58,7 @@ def test_slugs_match_github(heading: str, anchor: str) -> None:
 def test_every_link_between_the_docs_lands_on_a_heading(client: TestClient) -> None:
     pages = {path: client.get(path).text for path in docs.PAGES.values()}
     ids = {
-        path: set(re.findall(r'<h[1-6] id="([^"]+)"', html))
+        path: set(re.findall(r'<(?:h[1-6]|tr) id="([^"]+)"', html))
         for path, html in pages.items()
     }
     checked = 0
@@ -121,3 +121,75 @@ def test_bare_source_urls_are_links_as_on_github(client: TestClient) -> None:
     page = client.get("/questionnaire").text
     url = "https://www.cyber.gov.au/publication/post-quantum-questions-to-ask-your-vendors"
     assert f'<a href="{url}">' in page
+
+
+def test_tables_scroll_in_a_wrapper_instead_of_squeezing(client: TestClient) -> None:
+    for path in docs.PAGES.values():
+        html = client.get(path).text
+        tables = html.count("<table>")
+        assert tables > 0
+        assert html.count('<div class="tw">\n<table>') == tables
+
+
+@pytest.mark.parametrize("header", ["#", "Coverage", "Grade", "Probe"])
+def test_short_columns_never_wrap(client: TestClient, header: str) -> None:
+    html = "".join(client.get(path).text for path in docs.PAGES.values())
+    assert f'<th class="nw">{header}</th>' in html
+
+
+def test_grade_names_get_the_report_icons(client: TestClient) -> None:
+    html = client.get("/methodology").text
+    for grade, kind in [
+        ("Ready", "ready"),
+        ("Hybrid partial", "hybrid"),
+        ("Classical only", "classic"),
+        ("No hybrid (pure ML-KEM only)", "classic"),
+        ("Could not test", "untested"),
+    ]:
+        icon = rf'<td class="nw g {kind}"><svg [^>]+>.*?</svg>'
+        cell = icon + f"<strong>{re.escape(grade)}</strong></td>"
+        assert re.search(cell, html), grade
+
+
+def test_question_rows_have_anchors_and_coverage_pills(client: TestClient) -> None:
+    html = client.get("/questionnaire").text
+    for q in questionnaire.QUESTIONS:
+        assert f'<tr id="{q.id.lower()}">' in html
+    # Each question, plus the summary row; "Partly" also covers our own X1.
+    partly = sum(q.partly for q in questionnaire.QUESTIONS)
+    assert html.count('<span class="cov partly">') == partly + 2
+    assert html.count('<span class="cov none">') == 1 + sum(
+        not q.partly for q in questionnaire.QUESTIONS
+    )
+
+
+def test_the_coverage_strip_matches_the_questions(client: TestClient) -> None:
+    html = client.get("/questionnaire").text
+    strip = re.search(r'<figure class="qstrip" aria-hidden="true">(.*?)</figure>', html)
+    assert strip
+    squares = re.findall(
+        r'<a href="#(q\d+)" tabindex="-1" [^>]*class="(\w+)">', strip[1]
+    )
+    assert squares == [
+        (q.id.lower(), "partly" if q.partly else "none")
+        for q in questionnaire.QUESTIONS
+    ]
+    partly = sum(q.partly for q in questionnaire.QUESTIONS)
+    total = len(questionnaire.QUESTIONS)
+    assert f"{partly} of {total} questions are partly answered" in strip[1]
+    # It sits under the summary, before the first phase.
+    assert html.index("qstrip") < html.index('id="locate-and-inventory')
+
+
+def test_a_cell_that_is_not_a_known_value_is_left_alone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    table = "# T\n\n| # | Coverage |\n|---|---|\n| 1 | Mostly |\n"
+    monkeypatch.setattr(docs, "read", lambda name: table)
+    docs.page.cache_clear()
+    try:
+        html = docs.page("METHODOLOGY.md").html
+    finally:
+        docs.page.cache_clear()
+    assert '<td class="nw">Mostly</td>' in html
+    assert "qstrip" not in html
