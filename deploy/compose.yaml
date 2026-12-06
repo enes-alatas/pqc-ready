@@ -22,7 +22,14 @@ services:
     image: pqc-ready-web
     network_mode: host
     # No access log: visitor addresses are kept only in memory, for the limit.
-    command: ["--host", "127.0.0.1", "--port", "8000", "--no-access-log"]
+    command: ["--host", "127.0.0.1", "--port", "${PQC_READY_PORT:-8000}", "--no-access-log"]
+    # The image's own health check asks port 8000; this one follows the port.
+    healthcheck:
+      test: ["CMD", "/opt/pqc-ready/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:${PQC_READY_PORT:-8000}/healthz', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      start_interval: 2s
     environment:
       PQC_READY_FROM: ${PQC_READY_FROM:?set PQC_READY_FROM in .env}
       PQC_READY_SCANS_PER_HOUR: ${PQC_READY_SCANS_PER_HOUR:-10}
@@ -42,6 +49,7 @@ services:
     network_mode: host
     environment:
       PQC_READY_DOMAIN: ${PQC_READY_DOMAIN:?set PQC_READY_DOMAIN in .env}
+      PQC_READY_PORT: ${PQC_READY_PORT:-8000}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

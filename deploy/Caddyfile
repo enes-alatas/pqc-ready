@@ -11,5 +11,5 @@
 	header Strict-Transport-Security "max-age=31536000"
 	# Caddy replaces any X-Forwarded-For a visitor sends with the address
 	# it sees, so a visitor cannot pick their own address for the limit.
-	reverse_proxy 127.0.0.1:8000
+	reverse_proxy 127.0.0.1:{$PQC_READY_PORT}
 }
