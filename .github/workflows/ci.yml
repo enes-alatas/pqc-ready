@@ -36,3 +36,16 @@ jobs:
         env:
           PQC_READY_REQUIRE_LIVE: "1"
         run: uv run pytest
+
+  image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build
+        run: docker build -t pqc-ready:ci .
+      - name: Runs as a non-root user
+        run: test "$(docker run --rm --entrypoint id pqc-ready:ci -u)" = 10001
+      - name: Entrypoint is the CLI
+        run: docker run --rm pqc-ready:ci --version
+      - name: Smoke test against a local TLS server and sshd
+        run: scripts/image-smoke.sh pqc-ready:ci
