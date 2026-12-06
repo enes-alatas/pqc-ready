@@ -16,7 +16,7 @@ from conftest import (
     needs_openssl,
 )
 
-from pqc_ready import report
+from pqc_ready import __version__, report
 from pqc_ready.cli import READY_CAVEAT, main, parse_target
 
 
@@ -495,3 +495,12 @@ def test_sources_name_a_tag_or_revision_not_a_branch() -> None:
     for _, url in report.SOURCES:
         assert not re.search(r"/(blob|tree)/(main|master|openssl-\d+\.\d+)/", url), url
         assert not url.endswith("draft-ietf-tls-mlkem/"), url
+
+
+def test_cli_report_links_our_docs_at_this_release_tag() -> None:
+    # #121, Enes: link to the release that made the report, never to main.
+    md = report.render(scan([tls("Ready")]))
+    tag = f"https://github.com/enes-alatas/pqc-ready/blob/v{__version__}/docs/"
+    assert f"]({tag}METHODOLOGY.md#4-what-we-do-not-check)" in md
+    assert f"]({tag}QUESTIONNAIRE.md)" in md
+    assert "blob/main" not in md

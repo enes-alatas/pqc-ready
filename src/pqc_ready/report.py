@@ -17,19 +17,20 @@ import shlex
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from pqc_ready import questionnaire
+from pqc_ready import __version__, questionnaire
 from pqc_ready.grading import refused
 from pqc_ready.probes.tls import T3_GROUPS, Handshake
 
-METHODOLOGY_URL = (
-    "https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md"
-)
+#: Our docs as they were in the release that made the report, so an old
+#: report keeps pointing at the rules it was graded by (#121). Each release
+#: has the tag ``v<version>`` (docs/RELEASING.md).
+DOCS_URL = f"https://github.com/enes-alatas/pqc-ready/blob/v{__version__}/docs"
+
+METHODOLOGY_URL = f"{DOCS_URL}/METHODOLOGY.md"
 
 _TLS_ANCHOR = "#21-tls-https-and-other-tls-services"
 
-_QUESTIONNAIRE_URL = (
-    "https://github.com/enes-alatas/pqc-ready/blob/main/docs/QUESTIONNAIRE.md"
-)
+_QUESTIONNAIRE_URL = f"{DOCS_URL}/QUESTIONNAIRE.md"
 
 #: Where every product-specific statement below comes from. Each link
 #: names a tag or a document revision, not a branch, so an old
