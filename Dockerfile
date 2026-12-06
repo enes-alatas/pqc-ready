@@ -15,6 +15,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY pyproject.toml README.md LICENSE NOTICE /src/
 COPY src /src/src
+COPY docs/METHODOLOGY.md docs/QUESTIONNAIRE.md /src/docs/
 # The build backend comes from Debian, not PyPI, and the CLI has no
 # dependencies, so nothing is downloaded from PyPI.
 RUN cd /src && python3 -m hatchling build -t wheel -d /dist \
