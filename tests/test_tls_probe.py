@@ -8,10 +8,18 @@
 """
 
 import socket
+import time
 from pathlib import Path
 
 import pytest
-from conftest import FIXTURES, OPENSSL, ServerFactory, free_port, needs_openssl
+from conftest import (
+    FIXTURES,
+    OPENSSL,
+    RelayFactory,
+    ServerFactory,
+    free_port,
+    needs_openssl,
+)
 
 from pqc_ready.probes import tls
 
@@ -27,6 +35,19 @@ class TestParseSClient:
         assert h.protocol == "TLSv1.3"
         assert h.group == "X25519MLKEM768"
         assert h.error is None
+
+    def test_a_refusal_after_the_handshake_is_recorded(self) -> None:
+        # A server that requires a client certificate rejects us after our
+        # Finished; s_client has already printed the cipher (#116).
+        h = tls.parse_s_client(recorded("tls13-client-cert-required"), tls.T1_GROUPS)
+        assert h.completed
+        assert h.group == "X25519MLKEM768"
+        assert h.error is None
+        assert h.refused_after == "tlsv13 alert certificate required (TLS alert 116)"
+
+    def test_a_clean_handshake_has_no_refusal_after(self) -> None:
+        h = tls.parse_s_client(recorded("tls13-hybrid-picked"), tls.T1_GROUPS)
+        assert h.refused_after is None
 
     def test_tls13_classical_group_is_read_from_the_temp_key_line(self) -> None:
         h = tls.parse_s_client(recorded("tls13-x25519"), "X25519:secp256r1")
@@ -171,3 +192,65 @@ def test_old_openssl_is_refused(tmp_path: Path) -> None:
     fake.chmod(0o755)
     with pytest.raises(tls.OpenSSLTooOldError, match=r"3\.0\.13"):
         tls.require_openssl(str(fake))
+
+
+# --- a refusal after the handshake, one round trip away (#116) ---------------
+
+#: Each way, as a server across a network. On loopback alone s_client often
+#: still sees the alert, which hid the problem (review of #137).
+DELAY = 0.15
+REQUIRED = "tlsv13 alert certificate required (TLS alert 116)"
+
+
+def t1(port: int, *, check_after: bool = True) -> tls.Handshake:
+    return tls.handshake(
+        "127.0.0.1", port, tls.T1_GROUPS, openssl=OPENSSL, timeout=10,
+        check_after=check_after,
+    )  # fmt: skip
+
+
+@needs_openssl
+def test_a_required_client_certificate_is_seen_a_round_trip_away(
+    tls_server: ServerFactory, delay_relay: RelayFactory
+) -> None:
+    port = delay_relay(tls_server("-Verify", "1", "-groups", "X25519MLKEM768"), DELAY)
+    h = t1(port)
+    assert h.completed
+    assert h.group == "X25519MLKEM768"
+    assert h.refused_after == REQUIRED
+    assert "--- connected again with -ign_eof (#116) ---" in h.raw
+
+
+@needs_openssl
+def test_an_optional_client_certificate_is_not_a_refusal(
+    tls_server: ServerFactory, delay_relay: RelayFactory
+) -> None:
+    # The server asks but lets us in: the check waits, then ends, bounded.
+    port = delay_relay(tls_server("-verify", "1", "-groups", "X25519MLKEM768"), DELAY)
+    start = time.monotonic()
+    h = t1(port)
+    assert time.monotonic() - start < 10 + tls.AFTER_HANDSHAKE_WAIT
+    assert h.completed
+    assert h.refused_after is None
+    assert "--- connected again with -ign_eof (#116) ---" in h.raw
+
+
+@needs_openssl
+def test_no_second_connection_without_a_certificate_request(
+    tls_server: ServerFactory, delay_relay: RelayFactory
+) -> None:
+    port = delay_relay(tls_server("-groups", "X25519MLKEM768"), DELAY)
+    h = t1(port)
+    assert h.completed
+    assert h.refused_after is None
+    assert "connected again" not in h.raw
+
+
+@needs_openssl
+def test_t1_and_t3_check_after_the_handshake(
+    tls_server: ServerFactory, delay_relay: RelayFactory
+) -> None:
+    port = delay_relay(tls_server("-Verify", "1"), DELAY)
+    p = tls.probe_tls("127.0.0.1", port, openssl=OPENSSL, timeout=10)
+    assert p.preferred.refused_after == REQUIRED
+    assert p.baseline.refused_after == REQUIRED
