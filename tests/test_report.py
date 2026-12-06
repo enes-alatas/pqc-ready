@@ -116,14 +116,15 @@ def test_classical_fix_names_the_group_and_checked_settings() -> None:
 def test_pure_mlkem_only_is_not_called_all_classical() -> None:
     entry = tls("Classical only", pure_mlkem_accepted=["MLKEM1024"])
     why, fixes = report.tls_advice(entry)
-    assert "Every connection" not in why
+    assert "refused every hybrid" not in why
     assert why.startswith(
         "The server can do post-quantum key exchange, but only pure ML-KEM "
         "(`MLKEM1024`), without a classical half."
     )
     assert "`X25519MLKEM768`" in fixes[0]
     assert (
-        "Every connection uses classical" in report.tls_advice(tls("Classical only"))[0]
+        "refused every hybrid post-quantum group"
+        in report.tls_advice(tls("Classical only"))[0]
     )
 
 
@@ -414,3 +415,12 @@ def test_hybrid_partial_does_not_claim_a_refusal_it_did_not_see(
     assert "we don't know whether the server accepts it" in why
     assert fixes == [report._TLS_MLKEM768_UNKNOWN_FIX]
     assert fixes[0].startswith("Make sure the server accepts the hybrid group")
+
+
+def test_classical_only_ssh_says_what_was_recognised() -> None:
+    # The KEXINIT list may hold methods we don't know (#115).
+    md = report.render(scan([], [ssh("Classical only")]))
+    assert (
+        "The server offers none of the post-quantum key exchange methods we "
+        "recognise, so OpenSSH clients get classical key exchange."
+    ) in md
