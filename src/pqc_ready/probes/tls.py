@@ -9,7 +9,7 @@ OpenSSL did not print stays ``None``.
 import ipaddress
 import re
 import subprocess
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Final
 
 #: Hybrid ML-KEM groups (RFC 10024), probed one by one in T2.
@@ -45,6 +45,10 @@ _TLS13_GROUP_RE: Final = re.compile(r"^Negotiated TLS1\.3 group: (\S+)$", re.MUL
 _TEMP_KEY_RE: Final = re.compile(r"^(?:Peer|Server) Temp Key: (.+)$", re.MULTILINE)
 _ERROR_RE: Final = re.compile(r":error:[0-9A-F]+:[^:]*:[^:]*:([^:\n]+)")
 _ALERT_RE: Final = re.compile(r"SSL alert number (\d+)")
+#: s_client prints this only when the server sent a CertificateRequest.
+_CERT_REQUEST_RE: Final = re.compile(r"^Requested Signature Algorithms:", re.MULTILINE)
+#: How long the check after the handshake waits for the server's alert.
+AFTER_HANDSHAKE_WAIT: Final = 5.0
 _VERSION_RE: Final = re.compile(r"^OpenSSL (\d+)\.(\d+)\.(\d+)")
 
 
@@ -68,6 +72,10 @@ class Handshake:
     because OpenSSL does not name the group."""
     error: str | None = None
     """Why the handshake did not complete, in OpenSSL's words."""
+    refused_after: str | None = None
+    """An alert the server sent after the handshake completed, such as
+    ``certificate required (TLS alert 116)``. The key exchange still
+    happened, so ``group`` stands; the server then closed the connection."""
     raw: str = field(default="", repr=False)
     """The tool's full output (stdout, then stderr), kept as evidence."""
 
@@ -88,6 +96,10 @@ def parse_s_client(output: str, offered: str) -> Handshake:
         completed=True,
         protocol=protocol[1] if protocol else cipher[1],
         group=_negotiated_group(output),
+        # In TLS 1.3 a server that requires a client certificate rejects us
+        # only after our Finished, when s_client has already printed the
+        # cipher (#116).
+        refused_after=_failure_reason(output) if _ALERT_RE.search(output) else None,
         raw=output,
     )
 
@@ -155,12 +167,17 @@ def handshake(
     timeout: float = 15.0,
     showcerts: bool = False,
     tls13_only: bool = False,
+    check_after: bool = False,
 ) -> Handshake:
     """Run one real handshake offering ``groups`` and return what was seen.
 
     SNI is ``servername``, else ``host``. When ``host`` is an IP literal and
     no ``servername`` is given, no SNI is sent: RFC 6066 §3 does not allow
     IP addresses in it.
+
+    With ``check_after``, a server that asked for a client certificate is
+    connected to once more and given time to refuse us (#116), see
+    :func:`_refusal_after`.
     """
     connect = f"[{host}]:{port}" if _is_ipv6(host) else f"{host}:{port}"
     cmd = [openssl, "s_client", "-connect", connect, "-groups", groups]
@@ -190,7 +207,49 @@ def handshake(
             if part
         )
         return Handshake(offered=groups, completed=False, error="timed out", raw=raw)
-    return parse_s_client(proc.stdout + proc.stderr, groups)
+    h = parse_s_client(proc.stdout + proc.stderr, groups)
+    if (
+        check_after
+        and h.completed
+        and h.refused_after is None
+        and _CERT_REQUEST_RE.search(h.raw)
+    ):
+        return _refusal_after(h, cmd, min(timeout, AFTER_HANDSHAKE_WAIT))
+    return h
+
+
+def _refusal_after(h: Handshake, cmd: list[str], wait: float) -> Handshake:
+    """Connect again and wait up to ``wait`` seconds for a refusal (#116).
+
+    A TLS 1.3 server that requires a client certificate sends its alert one
+    round trip after our Finished. With stdin closed, s_client has usually
+    exited by then, so only a loopback server is seen refusing. This run
+    passes ``-ign_eof``, so s_client keeps reading until the server closes
+    the connection or ``wait`` runs out. A server that asked for a
+    certificate but does not require one sends nothing, and the wait ends.
+    Only the refusal is taken from this run; both outputs are kept.
+    """
+    try:
+        proc = subprocess.run(
+            [*cmd, "-ign_eof"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=wait,
+            check=False,
+        )
+        out = proc.stdout + proc.stderr
+    except subprocess.TimeoutExpired as exc:
+        out = "".join(
+            part.decode(errors="replace") if isinstance(part, bytes) else part
+            for part in (exc.stdout, exc.stderr)
+            if part
+        )
+    again = parse_s_client(out, h.offered)
+    raw = f"{h.raw}\n--- connected again with -ign_eof (#116) ---\n{out}"
+    if again.completed and again.refused_after:
+        return replace(h, refused_after=again.refused_after, raw=raw)
+    return replace(h, raw=raw)
 
 
 def is_ip(host: str) -> bool:
@@ -252,7 +311,11 @@ def probe_tls(
     version = require_openssl(openssl)
 
     def run(
-        groups: str, *, showcerts: bool = False, tls13_only: bool = False
+        groups: str,
+        *,
+        showcerts: bool = False,
+        tls13_only: bool = False,
+        check_after: bool = False,
     ) -> Handshake:
         return handshake(
             host,
@@ -263,6 +326,7 @@ def probe_tls(
             timeout=timeout,
             showcerts=showcerts,
             tls13_only=tls13_only,
+            check_after=check_after,
         )
 
     return TlsProbe(
@@ -271,8 +335,10 @@ def probe_tls(
         openssl_version=".".join(map(str, version)),
         # T1 asks for the chain too: a server that refuses T3 (hybrid groups
         # only) still shows its certificate there (#118).
-        preferred=run(T1_GROUPS, showcerts=True),
+        # T1 and T3 also check for a refusal after the handshake (#116); the
+        # report's note comes from them.
+        preferred=run(T1_GROUPS, showcerts=True, check_after=True),
         supported={g: run(g, tls13_only=True) for g in PQ_GROUPS},
-        baseline=run(T3_GROUPS, showcerts=True),
+        baseline=run(T3_GROUPS, showcerts=True, check_after=True),
         pure={g: run(g, tls13_only=True) for g in PURE_MLKEM_GROUPS},
     )

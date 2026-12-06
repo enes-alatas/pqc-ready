@@ -310,10 +310,27 @@ def pure_mlkem_note(groups: Sequence[str]) -> str:
     )
 
 
+def refused_after_note(reason: str) -> str:
+    """The server agreed on a key exchange, then closed the connection (#116)."""
+    if reason.endswith("(TLS alert 116)"):
+        return (
+            "After agreeing on the key exchange, the server refused the "
+            "connection because it requires a client certificate "
+            f"({reason}). A browser without one cannot use this server. The "
+            "grade describes the key exchange only."
+        )
+    return (
+        "After agreeing on the key exchange, the server refused the "
+        f"connection ({reason}). The grade describes the key exchange only."
+    )
+
+
 def notes(
     graded: Graded,
     pq_groups_accepted: Sequence[str] = (),
     pure_mlkem_accepted: Sequence[str] = (),
+    *,
+    refused_after: str | None = None,
 ) -> list[str]:
     """The §3 notes that go with a grade."""
     out = []
@@ -323,7 +340,21 @@ def notes(
         out.append(MLKEM1024_NOTE)
     if pure_mlkem_accepted:
         out.append(pure_mlkem_note(pure_mlkem_accepted))
+    if refused_after:
+        out.append(refused_after_note(refused_after))
     return out
+
+
+def tls_notes(r: TlsResult) -> list[str]:
+    """The notes for one TLS result. A refusal after the handshake is taken
+    from T1, the browser-like handshake, or else from T3."""
+    p = r.probe
+    return notes(
+        r.graded,
+        p.pq_groups_accepted,
+        p.pure_mlkem_accepted,
+        refused_after=p.preferred.refused_after or p.baseline.refused_after,
+    )
 
 
 def _key(c: cert.Certificate) -> str:
@@ -350,9 +381,7 @@ def write_text(
             out.write(f"  Address: {r.address}. {report.ONE_ADDRESS_NOTE}\n")
         if accepted := r.probe.pq_groups_accepted:
             out.write(f"  Post-quantum groups accepted: {', '.join(accepted)}\n")
-        for note in notes(
-            r.graded, r.probe.pq_groups_accepted, r.probe.pure_mlkem_accepted
-        ):
+        for note in tls_notes(r):
             out.write(f"  Note: {note}\n")
         source = report.cert_source(
             {
@@ -397,6 +426,7 @@ def handshake_json(h: tls.Handshake) -> dict[str, Any]:
         "protocol": h.protocol,
         "group": h.group,
         "error": h.error,
+        "refused_after": h.refused_after,
     }
 
 
@@ -434,9 +464,7 @@ def to_json(
                 "basis": r.graded.basis,
                 "pq_groups_accepted": r.probe.pq_groups_accepted,
                 "pure_mlkem_accepted": r.probe.pure_mlkem_accepted,
-                "notes": notes(
-                    r.graded, r.probe.pq_groups_accepted, r.probe.pure_mlkem_accepted
-                ),
+                "notes": tls_notes(r),
                 "t1_preferred": handshake_json(r.probe.preferred),
                 "t2_supported": {
                     g: handshake_json(h) for g, h in r.probe.supported.items()

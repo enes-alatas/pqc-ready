@@ -1,10 +1,12 @@
 """Shared fixtures: local OpenSSL and OpenSSH test servers on 127.0.0.1 only."""
 
+import contextlib
 import os
 import re
 import shutil
 import socket
 import subprocess
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -116,6 +118,53 @@ def tls_server(ec_cert: tuple[Path, Path]) -> Iterator[ServerFactory]:
     for proc in procs:
         proc.terminate()
         proc.wait(timeout=5)
+
+
+type RelayFactory = Callable[[int, float], int]
+
+
+@pytest.fixture
+def delay_relay() -> Iterator[RelayFactory]:
+    """A TCP relay on 127.0.0.1 that delays every chunk by ``delay`` seconds
+    each way, so a local server behaves like one a round trip away (#116)."""
+    servers: list[socket.socket] = []
+
+    def pump(src: socket.socket, dst: socket.socket, delay: float) -> None:
+        with src, dst:
+            while data := src.recv(65536):
+                time.sleep(delay)
+                try:
+                    dst.sendall(data)
+                except OSError:
+                    return
+            with contextlib.suppress(OSError):
+                dst.shutdown(socket.SHUT_WR)
+
+    def serve(listener: socket.socket, upstream: int, delay: float) -> None:
+        while True:
+            try:
+                client, _ = listener.accept()
+            except OSError:
+                return  # closed at teardown
+            server = socket.create_connection(("127.0.0.1", upstream))
+            for a, b in ((client, server), (server, client)):
+                threading.Thread(
+                    target=pump, args=(a.dup(), b.dup(), delay), daemon=True
+                ).start()
+            client.close()
+            server.close()
+
+    def start(upstream: int, delay: float) -> int:
+        listener = socket.create_server(("127.0.0.1", 0))
+        servers.append(listener)
+        threading.Thread(
+            target=serve, args=(listener, upstream, delay), daemon=True
+        ).start()
+        return int(listener.getsockname()[1])
+
+    yield start
+    for listener in servers:
+        listener.close()
 
 
 # --- SSH --------------------------------------------------------------------

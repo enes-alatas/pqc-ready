@@ -1116,3 +1116,16 @@ def test_no_certificate_observed_is_said_without_a_table() -> None:
     assert "<h2>Certificates</h2>" in page
     assert "No certificate observed: neither the classical-only handshake" in page
     assert "<th>Subject</th>" not in page
+
+
+def test_the_handshake_strip_says_when_the_server_refused_us_after() -> None:
+    alert = "tlsv13 alert certificate required (TLS alert 116)"
+    t1 = {"offered": T1_GROUPS, "completed": True, "protocol": "TLSv1.3",
+          "group": "X25519MLKEM768", "error": None, "refused_after": alert}  # fmt: skip
+    with finished(tls_json("Ready", t1_preferred=t1)) as (c, url):
+        page = c.get(url).text
+    assert (
+        '<span class="ok">completed</span> TLS 1.3 · X25519MLKEM768, '
+        '<span class="no">then refused:</span> tlsv13 alert certificate required '
+        "(TLS alert 116)"
+    ) in page

@@ -31,6 +31,7 @@ from pqc_ready.cli import (
     notes,
     parse_target,
     pure_mlkem_note,
+    refused_after_note,
     scan_ssh,
     scan_tls,
     tcp_accepts,
@@ -439,3 +440,38 @@ def test_ssh_json_says_the_kexinit_was_seen_not_a_key_exchange() -> None:
     [entry] = to_json({"pqc-ready": "0"}, [], [r], datetime.now(UTC))["ssh"]
     assert entry["kexinit_seen"] is True
     assert "completed" not in entry
+
+
+@needs_openssl
+def test_a_server_that_requires_a_client_certificate(
+    tls_server: ServerFactory,
+) -> None:
+    # The grade stands on the observed group; the report says the server
+    # then refused us, and why (#116).
+    port = tls_server("-Verify", "1", "-groups", "X25519MLKEM768:X25519")
+    r = scan_tls(Target("127.0.0.1", port), openssl=OPENSSL, timeout=10)
+    assert r.graded.grade is Grade.READY
+    assert r.probe.preferred.refused_after == (
+        "tlsv13 alert certificate required (TLS alert 116)"
+    )
+    note = refused_after_note(r.probe.preferred.refused_after)
+    assert "requires a client certificate" in note
+    assert "A browser without one cannot use this server." in note
+    now = datetime.now(UTC)
+    header = {"pqc-ready": "0", "OpenSSL": "3.5", "scanned": "-", "from": "a test"}
+    out = StringIO()
+    write_text(out, header, [r], [], now)
+    assert f"  Note: {note}\n" in out.getvalue()
+    data = to_json(header, [r], [], now)
+    [entry] = data["tls"]
+    assert note in entry["notes"]
+    assert entry["t1_preferred"]["refused_after"] == r.probe.preferred.refused_after
+    assert note in report.render(data)
+
+
+def test_other_alerts_after_the_handshake_get_a_plain_note() -> None:
+    note = refused_after_note("internal error (TLS alert 80)")
+    assert note == (
+        "After agreeing on the key exchange, the server refused the connection "
+        "(internal error (TLS alert 80)). The grade describes the key exchange only."
+    )

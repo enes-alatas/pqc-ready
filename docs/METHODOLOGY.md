@@ -178,6 +178,16 @@ exchange. Then we don't know whether the server accepts the group. The
 endpoint is graded **Could not test**, unless another observation already
 settles the grade: T1 picks a hybrid, or T2 accepts another hybrid group.
 
+**A server that refuses us after the handshake.** Some servers require a
+client certificate. In TLS 1.3 such a server agrees on the key exchange
+first and refuses the connection only afterwards, with an alert such as
+`certificate_required` (116). That alert arrives a round trip after the
+handshake. So when a server asks for a client certificate in T1 or T3, we
+connect once more the same way and wait up to 5 seconds for it. The group
+the server picked was observed, so the grade stands. The report adds that
+the server then refused the connection, and, for alert 116, that a browser
+without a client certificate cannot use it.
+
 **What we record:** the TLS version, the negotiated group, and the raw tool
 output. The raw output is kept as evidence.
 

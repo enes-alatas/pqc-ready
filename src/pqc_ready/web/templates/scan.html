@@ -124,7 +124,7 @@
   {% endif %}
   {% macro result(h) -%}
     {#- Like grading._describe: never print an unknown group. -#}
-    {% if h.completed %}<span class="ok">completed</span> {{ h.protocol | replace("TLSv", "TLS ") }}{% if h.group %} · {{ h.group }}{% else %}, without reporting the key exchange group{% endif %}{% else %}<span class="no">did not complete:</span> {{ h.error }}{% endif %}
+    {% if h.completed %}<span class="ok">completed</span> {{ h.protocol | replace("TLSv", "TLS ") }}{% if h.group %} · {{ h.group }}{% else %}, without reporting the key exchange group{% endif %}{% if h.refused_after %}, <span class="no">then refused:</span> {{ h.refused_after }}{% endif %}{% else %}<span class="no">did not complete:</span> {{ h.error }}{% endif %}
   {%- endmacro %}
   <details class="hs">
     <summary>Show the three handshakes we ran</summary>
