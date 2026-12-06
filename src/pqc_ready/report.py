@@ -82,7 +82,13 @@ _TLS_WHY = {
         "both kinds, as our browser-like test did, it picks the classical one. "
         "So most clients still get classical key exchange. " + _HNDL
     ),
-    "Classical only": ("Every connection uses classical key exchange. " + _HNDL),
+    # Only what the probes showed (#115): every hybrid we offered was
+    # refused, not every possible connection.
+    "Classical only": (
+        "The server refused every hybrid post-quantum group we offered, "
+        "including `X25519MLKEM768`, the one current browsers use. So they "
+        "get classical key exchange. " + _HNDL
+    ),
     "Could not test": (
         "We could not observe the key exchange, so we give no grade. We never "
         "guess one."
@@ -180,7 +186,8 @@ _SSH_WHY = {
         '"harvest now, decrypt later".'
     ),
     "Classical only": (
-        "The server offers only classical key exchange methods. " + _HNDL
+        "The server offers none of the post-quantum key exchange methods we "
+        "recognise, so OpenSSH clients get classical key exchange. " + _HNDL
     ),
     "Could not test": _TLS_WHY["Could not test"],
 }

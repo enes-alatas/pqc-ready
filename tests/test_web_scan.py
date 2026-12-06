@@ -875,7 +875,7 @@ def test_pure_mlkem_is_shown_as_information() -> None:
     assert "The server also accepts pure ML-KEM (MLKEM1024)" in page
     title = "Post-quantum, but not the kind browsers use."
     assert f'<h2 id="card-title">{title}</h2>' in page
-    assert "Every connection uses classical" not in page
+    assert "refused every hybrid post-quantum group" not in page
 
 
 def test_three_handshakes_say_when_t2_did_not_run() -> None:
