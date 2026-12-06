@@ -100,7 +100,7 @@ def test_site_pages_link_to_the_served_docs_not_the_repo(client: TestClient) -> 
 
 def test_web_report_links_to_the_site_and_cli_report_to_the_repo() -> None:
     scan = {
-        "pqc-ready": "0.0.1",
+        "pqc-ready": "0.1.0.dev0",
         "scanned": "2026-12-06T18:00:00Z",
         "from": "a test",
         "tls": [],

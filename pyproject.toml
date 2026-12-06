@@ -1,6 +1,6 @@
 [project]
 name = "pqc-ready"
-version = "0.0.1"
+version = "0.1.0.dev0"
 description = "Post-quantum readiness scanner for public TLS and SSH endpoints"
 readme = "README.md"
 license = "Apache-2.0"
