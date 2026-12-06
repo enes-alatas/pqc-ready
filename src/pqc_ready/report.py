@@ -18,6 +18,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from pqc_ready import questionnaire
+from pqc_ready.grading import refused
+from pqc_ready.probes.tls import Handshake
 
 METHODOLOGY_URL = (
     "https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md"
@@ -119,6 +121,8 @@ _TLS_PURE_ONLY_WHY = (
 
 # Hybrid partial when the server refused X25519MLKEM768, the only hybrid in
 # T1 (METHODOLOGY §2.1): preferring is not enough, it has to be enabled.
+# Only for a refusal: if its T2 handshake failed any other way, we do not
+# know whether the server accepts it (#128), and the text says so.
 _TLS_OTHER_HYBRID_WHY = (
     "The server can do post-quantum key exchange, but only with {groups}. "
     "Our browser-like test, like current Chrome and Firefox, offers "
@@ -130,6 +134,21 @@ _TLS_OTHER_HYBRID_FIX = (
     "current key exchange group list, and keep the groups already there, "
     "including the hybrids it accepts now. It needs TLS 1.3 and a TLS library that "
     "supports it, such as OpenSSL 3.5 or later. In nginx, for example: "
+    "`ssl_ecdh_curve X25519MLKEM768:<your current list>;`. Many CDNs can "
+    "enable it for you."
+)
+_TLS_MLKEM768_UNKNOWN_WHY = (
+    "The server can do post-quantum key exchange with {groups}, but when a "
+    "client offers both kinds, as our browser-like test did, it picks the "
+    "classical one. Our test of `X25519MLKEM768` on its own did not finish, "
+    "so we don't know whether the server accepts it. Most clients still get "
+    "classical key exchange. " + _HNDL
+)
+_TLS_MLKEM768_UNKNOWN_FIX = (
+    "Make sure the server accepts the hybrid group `X25519MLKEM768`, and put "
+    "it at the front of its key exchange group list, keeping the groups "
+    "already there. It needs TLS 1.3 and a TLS library that supports it, "
+    "such as OpenSSL 3.5 or later. In nginx, for example: "
     "`ssl_ecdh_curve X25519MLKEM768:<your current list>;`. Many CDNs can "
     "enable it for you."
 )
@@ -340,10 +359,17 @@ def tls_advice(r: Mapping[str, Any]) -> tuple[str, list[str]]:
     accepted = r["pq_groups_accepted"]
     if grade == "Hybrid partial" and accepted and "X25519MLKEM768" not in accepted:
         groups = " and ".join(f"`{g}`" for g in accepted)
-        why, fixes = (
-            _TLS_OTHER_HYBRID_WHY.format(groups=groups),
-            [_TLS_OTHER_HYBRID_FIX],
-        )
+        t2 = r["t2_supported"].get("X25519MLKEM768")
+        if t2 is not None and refused("X25519MLKEM768", Handshake(**t2)):
+            why, fixes = (
+                _TLS_OTHER_HYBRID_WHY.format(groups=groups),
+                [_TLS_OTHER_HYBRID_FIX],
+            )
+        else:
+            why, fixes = (
+                _TLS_MLKEM768_UNKNOWN_WHY.format(groups=groups),
+                [_TLS_MLKEM768_UNKNOWN_FIX],
+            )
     pure = r.get("pure_mlkem_accepted", [])
     if grade == "Classical only" and pure:
         why = _TLS_PURE_ONLY_WHY.format(groups=" and ".join(f"`{g}`" for g in pure))

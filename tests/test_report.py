@@ -25,6 +25,13 @@ def handshake(group: str | None, protocol: str = "TLSv1.3") -> dict[str, Any]:
             "protocol": protocol, "group": group, "error": None}  # fmt: skip
 
 
+def refused_768(error: str = "handshake failure (TLS alert 40)") -> dict[str, Any]:
+    """T2 for X25519MLKEM768, failed with ``error``."""
+    h = {"offered": "X25519MLKEM768", "completed": False,
+         "protocol": None, "group": None, "error": error}  # fmt: skip
+    return {"X25519MLKEM768": h}
+
+
 def tls(grade: str, **extra: Any) -> dict[str, Any]:
     entry = {
         "endpoint": "www.example.test:443",
@@ -361,7 +368,10 @@ def test_hybrid_partial_without_our_hybrid_says_to_enable_it(
 ) -> None:
     # T2 refused X25519MLKEM768, the only hybrid in T1: preferring it can't
     # help, the server has to enable it first (#90).
-    why, fixes = report.tls_advice(tls("Hybrid partial", pq_groups_accepted=accepted))
+    entry = tls(
+        "Hybrid partial", pq_groups_accepted=accepted, t2_supported=refused_768()
+    )
+    why, fixes = report.tls_advice(entry)
     assert "only with " + " and ".join(f"`{g}`" for g in accepted) + ". " in why
     assert fixes == [report._TLS_OTHER_HYBRID_FIX]
     # Add, don't replace: a new list without them would drop the hybrids
@@ -380,3 +390,27 @@ def test_hybrid_partial_with_our_hybrid_says_to_prefer_it() -> None:
     why, fixes = report.tls_advice(entry)
     assert why == report._TLS_WHY["Hybrid partial"]
     assert fixes == [report._TLS_FIX["Hybrid partial"]]
+
+
+@pytest.mark.parametrize(
+    "t2",
+    [
+        refused_768("connect timed out"),
+        refused_768("internal error (TLS alert 80)"),
+        {},  # not in the scan at all
+    ],
+)
+def test_hybrid_partial_does_not_claim_a_refusal_it_did_not_see(
+    t2: dict[str, Any],
+) -> None:
+    # T2 for X25519MLKEM768 failed without a refusal (METHODOLOGY §2.1), so
+    # we don't know whether the server accepts it (#128).
+    entry = tls(
+        "Hybrid partial", pq_groups_accepted=["SecP256r1MLKEM768"], t2_supported=t2
+    )
+    why, fixes = report.tls_advice(entry)
+    assert "only with" not in why
+    assert "with `SecP256r1MLKEM768`, but when a client offers both" in why
+    assert "we don't know whether the server accepts it" in why
+    assert fixes == [report._TLS_MLKEM768_UNKNOWN_FIX]
+    assert fixes[0].startswith("Make sure the server accepts the hybrid group")

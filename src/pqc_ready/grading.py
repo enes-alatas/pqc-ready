@@ -36,7 +36,7 @@ REFUSAL_ALERTS: Final = frozenset({40, 70, 71})
 _ALERT: Final = re.compile(r"\(TLS alert (\d+)\)")
 
 
-def _refused(group: str, h: Handshake) -> bool:
+def refused(group: str, h: Handshake) -> bool:
     """True if the server answered the T2 handshake for ``group`` and said no.
 
     Only a refusal alert (REFUSAL_ALERTS), or a handshake completed on
@@ -64,7 +64,7 @@ def grade_tls(probe: TlsProbe) -> Graded:
     unobserved = {
         g: h
         for g, h in probe.supported.items()
-        if g not in accepted and not _refused(g, h)
+        if g not in accepted and not refused(g, h)
     }
 
     if t1_seen and t1.group in PQ_GROUPS:
