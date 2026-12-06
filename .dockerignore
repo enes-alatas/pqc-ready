@@ -3,5 +3,6 @@
 !README.md
 !LICENSE
 !NOTICE
+!requirements-web.txt
 !src/
 **/__pycache__
