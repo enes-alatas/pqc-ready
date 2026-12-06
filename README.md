@@ -46,6 +46,15 @@ uv run pqc-ready scan --json www.example.com > scan.json
 uv run pqc-ready scan --md www.example.com > report.md   # findings with fixes
 ```
 
+Or run it in a container, which includes OpenSSL 3.5 and OpenSSH 10.0 from
+Debian 13:
+
+```sh
+docker build -t pqc-ready .
+docker run --rm pqc-ready scan www.example.com
+docker run --rm pqc-ready scan --md www.example.com > report.md
+```
+
 Each endpoint gets one grade (Ready, Hybrid partial, Classical only, or
 Could not test) and a sentence that says which observation it came from.
 TLS endpoints also list the certificate chain, with flags for weak or
