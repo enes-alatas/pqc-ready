@@ -65,7 +65,7 @@
 </section>
 {% endif %}
 <section class="meta">
-  <p class="muted small">Scanned {{ s.scanned }} from {{ s.from }} · connected to {{ job.address }} · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
+  <p class="muted small">Scanned {{ s.scanned }} from {{ s.from }} · connected to {{ job.address }} (one address; others not tested) · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
   <p class="acts">
     <a class="btn ghost" href="/scan/{{ job.id }}.md" download>Markdown <span class="muted">· for agents</span></a>
     <a class="btn ghost" href="/scan/{{ job.id }}.json" download>JSON</a>

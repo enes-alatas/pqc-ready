@@ -9,9 +9,10 @@ import argparse
 import ipaddress
 import json
 import math
+import socket
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, TextIO
@@ -86,6 +87,8 @@ class TlsResult:
     probe: tls.TlsProbe
     graded: Graded
     certificates: list[CertResult]
+    address: str | None = None
+    """The one IP address every handshake went to; None if none was found."""
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -93,22 +96,118 @@ class SshResult:
     target: Target
     probe: ssh.SshProbe
     graded: Graded
+    address: str | None = None
+    """The IP address the probe connected to; None if none was found."""
+
+
+type Resolver = Callable[[str, int], list[str]]
+
+
+def resolve(host: str, port: int) -> list[str]:
+    """The addresses of ``host``, in the order the system resolver prefers.
+
+    Raises OSError for every failure, including a name ``getaddrinfo``
+    cannot encode (a label over 63 characters raises UnicodeError, a
+    ValueError), so one bad name never stops the run.
+    """
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except ValueError as exc:
+        raise OSError(f"{host} is not a valid host name: {exc}") from exc
+    return list(dict.fromkeys(str(info[4][0]) for info in infos))
+
+
+MAX_TRIED = 4
+"""How many addresses of one name ``first_reachable`` tries, at most."""
+
+type Reachable = Callable[[str, int, float], bool]
+
+
+def tcp_accepts(address: str, port: int, timeout: float) -> bool:
+    """Whether ``address`` accepts a TCP connection on ``port``.
+
+    The connection is closed at once, before any byte is sent.
+    """
+    try:
+        with socket.create_connection((address, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def first_reachable(
+    addresses: Sequence[str],
+    port: int,
+    timeout: float,
+    reachable: Reachable = tcp_accepts,
+) -> str:
+    """The address every probe of an endpoint goes to (#11).
+
+    The first of ``addresses``, in resolver order, that accepts a TCP
+    connection, much as a client falls back from one address to the next. A
+    single address is used as it is, with no extra connection. If none
+    accepts, the first is used, and the probes record why it failed.
+
+    The search is bounded: only the first ``MAX_TRIED`` addresses are
+    tried, and they share ``timeout`` equally, so it takes at most
+    ``timeout`` however many addresses a name has, even if every one
+    drops the connection attempt.
+    """
+    if len(addresses) > 1:
+        tried = addresses[:MAX_TRIED]
+        each = timeout / len(tried)
+        for address in tried:
+            if reachable(address, port, each):
+                return address
+    return addresses[0]
+
+
+def pin_address(
+    target: Target,
+    resolver: Resolver,
+    timeout: float,
+    reachable: Reachable = tcp_accepts,
+) -> str:
+    """Resolve ``target`` once and return the address to probe (#11).
+
+    Every handshake of an endpoint goes to this one address, so they all
+    reach the same server, and the report can say which one. Raises OSError
+    when the name has no address.
+    """
+    if tls.is_ip(target.host):
+        return target.host
+    addresses = resolver(target.host, target.port)
+    if not addresses:
+        raise OSError(f"{target.host} has no address")
+    return first_reachable(addresses, target.port, timeout, reachable)
 
 
 def scan_tls(
-    target: Target, *, openssl: str, timeout: float, address: str | None = None
+    target: Target,
+    *,
+    openssl: str,
+    timeout: float,
+    address: str | None = None,
+    resolver: Resolver = resolve,
+    reachable: Reachable = tcp_accepts,
 ) -> TlsResult:
-    """Probe and grade ``target``; connect to ``address`` if given.
+    """Probe and grade ``target``, every handshake at one IP address.
 
-    With ``address``, the handshakes go to that IP with SNI set to the
-    target's name, so a caller that has checked the address (the web app,
-    METHODOLOGY.md §5) connects to exactly what it checked.
+    The handshakes go to ``address`` with SNI set to the target's name. A
+    caller that has checked the address (the web app, METHODOLOGY.md §5)
+    passes it, so we connect to exactly what it checked; otherwise the name
+    is resolved here, once.
     """
+    if address is None:
+        try:
+            address = pin_address(target, resolver, timeout, reachable)
+        except OSError as exc:
+            return _unresolved_tls(target, exc, openssl)
     probe = tls.probe_tls(
         address or target.host,
         target.port,
         # No SNI for an IP literal (RFC 6066 §3), as without ``address``.
-        servername=target.host if address and not tls.is_ip(target.host) else None,
+        servername=None if tls.is_ip(target.host) else target.host,
         openssl=openssl,
         timeout=timeout,
     )
@@ -126,12 +225,53 @@ def scan_tls(
         probe=probe,
         graded=grade_tls(probe),
         certificates=certificates,
+        address=address,
     )
 
 
-def scan_ssh(target: Target, *, ssh_binary: str, timeout: float) -> SshResult:
-    probe = ssh.probe_ssh(target.host, target.port, ssh=ssh_binary, timeout=timeout)
-    return SshResult(target=target, probe=probe, graded=grade_ssh(probe))
+def _unresolved_tls(target: Target, exc: OSError, openssl: str) -> TlsResult:
+    def failed(groups: str) -> tls.Handshake:
+        return tls.Handshake(
+            offered=groups, completed=False, error=f"name did not resolve: {exc}"
+        )
+
+    probe = tls.TlsProbe(
+        host=target.host,
+        port=target.port,
+        openssl_version=".".join(map(str, tls.openssl_version(openssl))),
+        preferred=failed(tls.T1_GROUPS),
+        supported={g: failed(g) for g in tls.PQ_GROUPS},
+        baseline=failed(tls.T3_GROUPS),
+        pure={g: failed(g) for g in tls.PURE_MLKEM_GROUPS},
+    )
+    return TlsResult(
+        target=target, probe=probe, graded=grade_tls(probe), certificates=[]
+    )
+
+
+def scan_ssh(
+    target: Target,
+    *,
+    ssh_binary: str,
+    timeout: float,
+    resolver: Resolver = resolve,
+    reachable: Reachable = tcp_accepts,
+) -> SshResult:
+    """Read ``target``'s KEXINIT, connecting to one resolved IP address."""
+    try:
+        address = pin_address(target, resolver, timeout, reachable)
+    except OSError as exc:
+        probe = ssh.SshProbe(
+            host=target.host,
+            port=target.port,
+            completed=False,
+            error=f"name did not resolve: {exc}",
+        )
+        return SshResult(target=target, probe=probe, graded=grade_ssh(probe))
+    probe = ssh.probe_ssh(address, target.port, ssh=ssh_binary, timeout=timeout)
+    return SshResult(
+        target=target, probe=probe, graded=grade_ssh(probe), address=address
+    )
 
 
 # --- output -----------------------------------------------------------------
@@ -196,6 +336,8 @@ def write_text(
     out.write(OWNERSHIP_NOTE + "\n")
     for r in tls_results:
         out.write(f"\nTLS {r.target}  {r.graded.grade}\n  {r.graded.basis}\n")
+        if r.address:
+            out.write(f"  Address: {r.address}. {report.ONE_ADDRESS_NOTE}\n")
         if accepted := r.probe.pq_groups_accepted:
             out.write(f"  Post-quantum groups accepted: {', '.join(accepted)}\n")
         for note in notes(
@@ -217,6 +359,8 @@ def write_text(
             out.write(line + "\n")
     for s in ssh_results:
         out.write(f"\nSSH {s.target}  {s.graded.grade}\n  {s.graded.basis}\n")
+        if s.address:
+            out.write(f"  Address: {s.address}. {report.ONE_ADDRESS_NOTE}\n")
         if s.probe.host_key_types:
             out.write(f"  Host key types: {', '.join(s.probe.host_key_types)}\n")
         if pq_keys := s.probe.pq_host_key_types:
@@ -263,6 +407,7 @@ def to_json(
         "tls": [
             {
                 "endpoint": str(r.target),
+                "address": r.address,
                 "grade": str(r.graded.grade),
                 "basis": r.graded.basis,
                 "pq_groups_accepted": r.probe.pq_groups_accepted,
@@ -281,6 +426,7 @@ def to_json(
         "ssh": [
             {
                 "endpoint": str(s.target),
+                "address": s.address,
                 "grade": str(s.graded.grade),
                 "basis": s.graded.basis,
                 "notes": notes(s.graded),

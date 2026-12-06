@@ -8,8 +8,9 @@ jobs are kept up to ``max_kept``, oldest dropped first, so memory stays
 bounded.
 
 Every scan first resolves the name once and refuses non-public addresses
-(METHODOLOGY.md §5, ``pqc_ready.address``), then connects to the address it
-checked, with SNI set to the name. A lookup that outlives its time limit
+(METHODOLOGY.md §5, ``pqc_ready.address``), then picks the first checked
+address that accepts TCP and sends every probe there, with SNI set to the
+name. A lookup that outlives its time limit
 still holds its scan slot until it returns, so at most ``max_running``
 lookup or probe threads exist at any time.
 
@@ -33,11 +34,13 @@ from enum import StrEnum
 from typing import Any
 
 from pqc_ready.address import NotPublicError, resolve_public
-from pqc_ready.cli import Target
+from pqc_ready.cli import Target, first_reachable
 
 log = logging.getLogger(__name__)
 
 type Resolve = Callable[[str], Sequence[str]]
+type Pick = Callable[[Sequence[str], int, float], str]
+"""Choose the address to scan from the checked ones (``first_reachable``)."""
 type Scan = Callable[[Target, str], dict[str, Any]]
 """Probe and grade a target, connecting to the given address.
 
@@ -103,6 +106,8 @@ class Scanner:
         scan: Scan,
         *,
         resolve: Resolve = resolve_public,
+        pick: Pick = first_reachable,
+        connect_timeout: float = 10.0,
         max_running: int = 4,
         max_waiting: int = 100,
         max_kept: int = 1000,
@@ -114,6 +119,8 @@ class Scanner:
     ) -> None:
         self._scan = scan
         self._resolve = resolve
+        self._pick = pick
+        self._connect_timeout = connect_timeout
         self._slots = asyncio.Semaphore(max_running)
         self._max_waiting = max_waiting
         self._max_kept = max_kept
@@ -221,8 +228,12 @@ class Scanner:
                 job.status = Status.FAILED
                 job.reason = "the scan could not finish; please try again"
                 return
-            job.address = addresses[0]
             try:
+                # The first checked address that accepts TCP, as a client
+                # falls back; every probe then goes to that one (#11).
+                job.address = await asyncio.to_thread(
+                    self._pick, addresses, job.target.port, self._connect_timeout
+                )
                 job.result = await asyncio.to_thread(
                     self._scan, job.target, job.address
                 )

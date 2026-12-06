@@ -2,8 +2,11 @@
 
 import json
 import socket
+import subprocess
+from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
+from typing import Any
 
 import pytest
 from conftest import (
@@ -15,17 +18,26 @@ from conftest import (
     needs_openssl,
 )
 
+from pqc_ready import report
 from pqc_ready.cli import (
+    MAX_TRIED,
     MLKEM1024_NOTE,
     OWNERSHIP_NOTE,
     READY_CAVEAT,
     Target,
+    first_reachable,
     main,
     notes,
     parse_target,
     pure_mlkem_note,
+    scan_ssh,
+    scan_tls,
+    tcp_accepts,
+    to_json,
+    write_text,
 )
 from pqc_ready.grading import Grade, Graded
+from pqc_ready.report import ONE_ADDRESS_NOTE
 
 
 @pytest.mark.parametrize(
@@ -179,3 +191,201 @@ class TestLiveSsh:
         assert f"Note: {READY_CAVEAT}" in text
         assert "Host key types: ssh-ed25519" in text
         assert "Post-quantum host key types" not in text
+
+
+# --- one address per endpoint (#11) ------------------------------------------
+
+
+class Flapping:
+    """A resolver that answers differently on every lookup, like round-robin."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self, host: str, port: int) -> list[str]:
+        self.calls += 1
+        return [f"192.0.2.{self.calls}", f"2001:db8::{self.calls}"]
+
+
+def test_every_tls_handshake_goes_to_one_address(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    commands: list[list[str]] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "version":
+            return subprocess.CompletedProcess(cmd, 0, "OpenSSL 3.5.9 1 Jul 2026\n", "")
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 1, "", "connect:errno=111\n")
+
+    monkeypatch.setattr("pqc_ready.probes.tls.subprocess.run", run)
+    flapping = Flapping()
+    target = Target("www.example.test", 443)
+    r = scan_tls(
+        target,
+        openssl="openssl",
+        timeout=1,
+        resolver=flapping,
+        reachable=lambda a, p, t: True,
+    )
+    assert flapping.calls == 1
+    assert r.address == "192.0.2.1"
+    # T1, three hybrids in T2, T3, and the three pure ML-KEM groups.
+    assert len(commands) == 8
+    for cmd in commands:
+        assert cmd[cmd.index("-connect") + 1] == "192.0.2.1:443"
+        assert cmd[cmd.index("-servername") + 1] == "www.example.test"
+
+
+def test_ssh_goes_to_the_one_resolved_address(monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[list[str]] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "-V":
+            return subprocess.CompletedProcess(cmd, 0, "", "OpenSSH_10.0p2\n")
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 255, "", "Connection refused\n")
+
+    monkeypatch.setattr("pqc_ready.probes.ssh.subprocess.run", run)
+    r = scan_ssh(
+        Target("git.example.test", 22),
+        ssh_binary="ssh",
+        timeout=1,
+        resolver=Flapping(),
+        reachable=lambda a, p, t: True,
+    )
+    assert r.address == "192.0.2.1"
+    [cmd] = commands
+    assert cmd[-2:] == ["192.0.2.1", "true"]
+
+
+def test_a_name_without_an_address_is_could_not_test(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert cmd[1] == "version", "no handshake may run"
+        return subprocess.CompletedProcess(cmd, 0, "OpenSSL 3.5.9 1 Jul 2026\n", "")
+
+    def nxdomain(host: str, port: int) -> list[str]:
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    monkeypatch.setattr("pqc_ready.probes.tls.subprocess.run", run)
+    target = Target("nx.example.test", 443)
+    r = scan_tls(target, openssl="openssl", timeout=1, resolver=nxdomain)
+    assert r.graded.grade is Grade.COULD_NOT_TEST
+    assert r.address is None
+    assert "name did not resolve" in r.graded.basis
+    s = scan_ssh(Target("nx.example.test", 22), ssh_binary="ssh", timeout=1,
+                 resolver=nxdomain)  # fmt: skip
+    assert s.graded.grade is Grade.COULD_NOT_TEST
+    assert s.address is None
+
+
+@needs_openssl
+def test_a_name_is_scanned_at_its_pinned_address(tls_server: ServerFactory) -> None:
+    port = tls_server("-groups", "X25519MLKEM768:X25519")
+    target = Target("pinned.example.test", port)
+    r = scan_tls(
+        target, openssl=OPENSSL, timeout=10, resolver=lambda h, p: ["127.0.0.1"]
+    )
+    assert r.graded.grade is Grade.READY
+    assert r.address == "127.0.0.1"
+    now = datetime.now(UTC)
+    header = {"pqc-ready": "0", "OpenSSL": "3.5", "scanned": "-", "from": "a test"}
+    out = StringIO()
+    write_text(out, header, [r], [], now)
+    assert f"  Address: 127.0.0.1. {ONE_ADDRESS_NOTE}\n" in out.getvalue()
+    [entry] = to_json(header, [r], [], now)["tls"]
+    assert entry["address"] == "127.0.0.1"
+    md = report.render(to_json(header, [r], [], now))
+    assert f"Address scanned: 127.0.0.1. {ONE_ADDRESS_NOTE}" in md
+
+
+def test_a_name_getaddrinfo_cannot_encode_is_could_not_test(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A 64-character label makes getaddrinfo raise UnicodeError, a
+    # ValueError, before any lookup. It must not stop the run.
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        assert cmd[1] == "version", "no handshake may run"
+        return subprocess.CompletedProcess(cmd, 0, "OpenSSL 3.5.9 1 Jul 2026\n", "")
+
+    monkeypatch.setattr("pqc_ready.probes.tls.subprocess.run", run)
+    host = "a" * 64 + ".example.test"
+    r = scan_tls(Target(host, 443), openssl="openssl", timeout=1)
+    assert r.graded.grade is Grade.COULD_NOT_TEST
+    assert r.address is None
+    assert "not a valid host name" in (r.probe.preferred.error or "")
+    s = scan_ssh(Target(host, 22), ssh_binary="ssh", timeout=1)
+    assert s.graded.grade is Grade.COULD_NOT_TEST
+    assert "not a valid host name" in (s.probe.error or "")
+
+
+def test_falls_back_to_the_next_address_that_accepts_tcp() -> None:
+    # A name with IPv6 and IPv4 whose server listens on IPv4 only (#11).
+    tried: list[tuple[str, int, float]] = []
+
+    def ipv4_only(address: str, port: int, timeout: float) -> bool:
+        tried.append((address, port, timeout))
+        return "." in address
+
+    addresses = ["2001:db8::1", "192.0.2.1", "192.0.2.2"]
+    assert first_reachable(addresses, 443, 3, ipv4_only) == "192.0.2.1"
+    assert tried == [("2001:db8::1", 443, 1), ("192.0.2.1", 443, 1)]
+
+
+def test_one_address_needs_no_extra_connection() -> None:
+    def never(address: str, port: int, timeout: float) -> bool:
+        raise AssertionError("no connection for a single address")
+
+    assert first_reachable(["192.0.2.1"], 443, 3, never) == "192.0.2.1"
+
+
+def test_when_no_address_accepts_the_first_is_probed() -> None:
+    # The probes then record the real failure: Could not test, not a guess.
+    addresses = ["2001:db8::1", "192.0.2.1"]
+    assert first_reachable(addresses, 443, 3, lambda a, p, t: False) == "2001:db8::1"
+
+
+def test_the_fallback_reaches_every_probe(monkeypatch: pytest.MonkeyPatch) -> None:
+    commands: list[list[str]] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "-V":
+            return subprocess.CompletedProcess(cmd, 0, "", "OpenSSH_10.0p2\n")
+        commands.append(cmd)
+        return subprocess.CompletedProcess(cmd, 255, "", "Connection refused\n")
+
+    monkeypatch.setattr("pqc_ready.probes.ssh.subprocess.run", run)
+    r = scan_ssh(
+        Target("git.example.test", 22),
+        ssh_binary="ssh",
+        timeout=1,
+        resolver=lambda h, p: ["2001:db8::1", "192.0.2.1"],
+        reachable=lambda a, p, t: a == "192.0.2.1",
+    )
+    assert r.address == "192.0.2.1"
+    [cmd] = commands
+    assert cmd[-2:] == ["192.0.2.1", "true"]
+
+
+def test_tcp_accepts_a_local_listener() -> None:
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        port = server.getsockname()[1]
+        assert tcp_accepts("127.0.0.1", port, 2)
+    assert not tcp_accepts("127.0.0.1", port, 2)
+
+
+def test_the_search_takes_at_most_one_timeout() -> None:
+    # Dozens of addresses that all drop the SYN must not hold a scan slot
+    # for dozens of timeouts: a few are tried, sharing one timeout.
+    tried: list[tuple[str, float]] = []
+
+    def drops(address: str, port: int, timeout: float) -> bool:
+        tried.append((address, timeout))
+        return False
+
+    addresses = [f"192.0.2.{i}" for i in range(1, 41)]
+    assert first_reachable(addresses, 443, 10, drops) == "192.0.2.1"
+    assert [a for a, _ in tried] == addresses[:MAX_TRIED]
+    assert sum(t for _, t in tried) == pytest.approx(10)

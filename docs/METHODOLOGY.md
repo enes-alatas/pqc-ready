@@ -121,6 +121,20 @@ An **endpoint** is one host name plus one port, for example
 `www.example.com:443` or `git.example.com:22`. Who can scan what is in
 [§5](#5-who-we-scan).
 
+**One address per endpoint.** We look up the host name once. If it has
+several addresses, we try them in the order the resolver returns them and
+pick the first that accepts a TCP connection, much as a client falls back
+from one address to the next. That test connection is closed at once, before
+any data is sent. We try at most the first four addresses, and they share
+one probe timeout, so a name with many unreachable addresses cannot stall
+the scan. If no address accepts, we use the first, and the probes
+record why it failed ("Could not test"). Every probe of that endpoint then
+goes to the address we picked. The TLS probes send the host name as SNI.
+If each probe looked the name up again, a name with several addresses could
+send one probe to an upgraded server and the next to an old one, and the
+grade would describe a server that doesn't exist. The report names the
+address we scanned.
+
 ### 2.1 TLS (HTTPS and other TLS services)
 
 **Question:** when a modern client connects, does the server agree to a
@@ -291,6 +305,11 @@ We want this list to be as visible as the grades. A clean report does
   obsolete `X25519Kyber768Draft00` TLS group. We cannot observe these, so
   we do not report them. An endpoint that offers only such an algorithm is
   graded on what we can observe.
+- **Other addresses, or other servers behind one address.** A name can
+  have several addresses, and a load balancer, CDN or anycast address can
+  hide many servers. We scan one address of each endpoint
+  ([§2](#2-what-we-scan)), so servers that are configured differently may
+  give a different result.
 - **Anything at a different time.** A scan is a snapshot with a timestamp.
   Configurations change.
 

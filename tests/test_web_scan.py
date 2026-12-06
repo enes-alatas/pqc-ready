@@ -1050,3 +1050,21 @@ def test_a_busy_answer_does_not_count_as_a_scan(fake: FakeScan) -> None:
         wait_for(c, first, "What to do")
         assert post(c, "d.example.test").status_code == 303
         assert post(c, "e.example.test").status_code == 429
+
+
+def test_scans_the_first_address_that_accepts_tcp(fake: FakeScan) -> None:
+    # IPv6 first, but the server listens on IPv4 only (#11).
+    fake.release.set()
+    picked: list[tuple[list[str], int, float]] = []
+
+    def pick(addresses: Sequence[str], port: int, timeout: float) -> str:
+        picked.append((list(addresses), port, timeout))
+        return addresses[1]
+
+    answer = ["2001:db8::7", "203.0.113.7"]
+    scanner = Scanner(fake, resolve=resolver(answer), pick=pick, connect_timeout=4)
+    with client_for(scanner) as c:
+        url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
+        wait_for(c, url, "Hybrid partial")
+    assert picked == [(answer, 443, 4)]
+    assert fake.calls == [(Target("www.example.test", 443), "203.0.113.7")]

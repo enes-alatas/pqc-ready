@@ -58,6 +58,12 @@ SOURCES: Sequence[tuple[str, str]] = (
     ),
 )
 
+#: Said next to every address we report: one sample, not the whole service.
+ONE_ADDRESS_NOTE = (
+    "Scanned one address. Other addresses of this name, and other servers "
+    "behind the same address, were not tested."
+)
+
 _HNDL = (
     "Traffic recorded today could be decrypted later by a quantum computer "
     '("harvest now, decrypt later").'
@@ -375,6 +381,7 @@ def _tls_finding(r: Mapping[str, Any]) -> list[str]:
         fixes,
         r["notes"],
     )
+    out += _address(r)
     if r["pq_groups_accepted"]:
         out += [
             "Post-quantum groups the server accepts: "
@@ -384,6 +391,12 @@ def _tls_finding(r: Mapping[str, Any]) -> list[str]:
         ]
     out += _certificates(r["certificates"])
     return out + _recheck(r, ssh=False)
+
+
+def _address(r: Mapping[str, Any]) -> list[str]:
+    if not r.get("address"):
+        return []
+    return [f"Address scanned: {_text(r['address'])}. {ONE_ADDRESS_NOTE}", ""]
 
 
 def _ssh_finding(s: Mapping[str, Any]) -> list[str]:
@@ -400,6 +413,7 @@ def _ssh_finding(s: Mapping[str, Any]) -> list[str]:
         fixes,
         s["notes"],
     )
+    out += _address(s)
     if s["host_key_types"]:
         out += [
             "Host key types: " + ", ".join(_text(k) for k in s["host_key_types"]) + ".",
