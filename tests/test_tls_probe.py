@@ -133,6 +133,21 @@ class TestLiveLocalServer:
         r = probe(tls_server("-groups", groups))
         assert r.pq_groups_accepted == list(tls.PQ_GROUPS)
 
+    def test_pure_mlkem_is_probed_on_its_own(self, tls_server: ServerFactory) -> None:
+        r = probe(tls_server("-groups", "MLKEM1024:X25519"))
+        assert r.preferred.group == "X25519"
+        assert r.pq_groups_accepted == []
+        assert list(r.pure) == list(tls.PURE_MLKEM_GROUPS)
+        assert r.pure_mlkem_accepted == ["MLKEM1024"]
+        assert r.pure["MLKEM1024"].protocol == "TLSv1.3"
+
+    def test_hybrid_server_accepts_no_pure_mlkem(
+        self, tls_server: ServerFactory
+    ) -> None:
+        r = probe(tls_server("-groups", "X25519MLKEM768:X25519"))
+        assert r.pure_mlkem_accepted == []
+        assert not any(h.completed for h in r.pure.values())
+
     def test_timeout_keeps_what_openssl_printed(self) -> None:
         # A tarpit: the kernel accepts the connection, nobody ever answers.
         with socket.socket() as tarpit:

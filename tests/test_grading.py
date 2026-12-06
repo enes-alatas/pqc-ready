@@ -179,6 +179,13 @@ class TestLiveLocalServer:
         g = grade_tls(live(tls_server("-groups", "X25519:secp256r1")))
         assert g.grade is Grade.CLASSICAL_ONLY
 
+    def test_pure_mlkem_only_stays_classical_only(
+        self, tls_server: ServerFactory
+    ) -> None:
+        # Browsers offer only the hybrid, so they get X25519 here (§3).
+        g = grade_tls(live(tls_server("-groups", "MLKEM1024:MLKEM768:X25519")))
+        assert g.grade is Grade.CLASSICAL_ONLY
+
     def test_tls12_rsa_key_transport_is_classical_only(
         self, tls_server: ServerFactory, rsa_cert: tuple[Path, Path]
     ) -> None:

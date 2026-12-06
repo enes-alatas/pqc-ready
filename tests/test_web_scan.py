@@ -857,6 +857,27 @@ def test_finding_card_shows_the_three_handshakes() -> None:
     assert "METHODOLOGY.md#21-tls-https-and-other-tls-services" in body
 
 
+def test_pure_mlkem_is_shown_as_information() -> None:
+    entry = tls_json("Classical only", t1_preferred=t1("X25519"))
+    entry["t2_pure_mlkem"] = {
+        "MLKEM1024": {"offered": "MLKEM1024", "completed": True,
+                      "protocol": "TLSv1.3", "group": "MLKEM1024", "error": None},
+    }  # fmt: skip
+    entry["notes"] = ["The server also accepts pure ML-KEM (MLKEM1024): ..."]
+    entry["pure_mlkem_accepted"] = ["MLKEM1024"]
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    hs = re.search(r'<details class="hs">(.*?)</details>', page, re.S)
+    assert hs
+    text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", hs.group(1)))
+    assert "Pure ML-KEM, with no classical half. Information only" in text
+    assert "MLKEM1024 completed TLS 1.3 · MLKEM1024" in text
+    assert "The server also accepts pure ML-KEM (MLKEM1024)" in page
+    title = "Post-quantum, but not the kind browsers use."
+    assert f'<h2 id="card-title">{title}</h2>' in page
+    assert "Every connection uses classical" not in page
+
+
 def test_three_handshakes_say_when_t2_did_not_run() -> None:
     entry = tls_json("Could not test", t1_preferred=t1(None, completed=False))
     entry["t2_supported"] = {}

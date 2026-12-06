@@ -127,10 +127,13 @@ and replacement timelines.
 
 **Q17, what the scan can say.** For each scanned endpoint, it says whether
 a PQ/T hybrid key exchange was negotiated or offered, and which one
-(for example `X25519MLKEM768` or `mlkem768x25519-sha256`).
+(for example `X25519MLKEM768` or `mlkem768x25519-sha256`). For TLS, it
+also says which PQC-only ML-KEM groups (`MLKEM512`, `MLKEM768`,
+`MLKEM1024`) the server accepts
+([METHODOLOGY §2.1](METHODOLOGY.md#21-tls-https-and-other-tls-services)).
 *Not covered:* whether hybrid use is temporary, and how and when you move
-to PQC-only. The scan also does not test PQC-only key exchange, only the
-hybrids listed in [METHODOLOGY §2](METHODOLOGY.md#2-what-we-scan).
+to PQC-only. For SSH, the scan tests only the hybrids listed in
+[METHODOLOGY §2.2](METHODOLOGY.md#22-ssh).
 
 ## Implement post-quantum cryptographic algorithms
 
@@ -145,22 +148,25 @@ hybrids listed in [METHODOLOGY §2](METHODOLOGY.md#2-what-we-scan).
 
 **Q20, what the scan can say.** It lists which of the post-quantum key
 exchange methods we test the scanned endpoints accept today. For TLS, these
-are the three hybrid groups probe T2 offers
+are the three hybrid groups and the three PQC-only ML-KEM groups probe T2
+offers
 ([METHODOLOGY §2.1](METHODOLOGY.md#21-tls-https-and-other-tls-services)).
 For SSH, they are the methods listed in [§2.2](METHODOLOGY.md#22-ssh)
 that appear in the server's list. It also lists the certificate and SSH
 host key algorithms observed, so a post-quantum signature algorithm would
 show there.
-*Not covered:* algorithms we do not test, including PQC-only TLS groups
-such as `MLKEM1024`. A server may accept those without the scan seeing it.
-Also not covered: what you will support in future, and when.
+*Not covered:* algorithms we do not test. A server may accept those
+without the scan seeing it. Also not covered: what you will support in
+future, and when.
 
 **Q21, what the scan can say.** It gives each scanned public endpoint's
 grade at the scan time. **Ready** means a client with default modern
 settings got post-quantum key exchange. **Hybrid partial** means the
 server accepts post-quantum key exchange but does not choose it, so most
 clients still get classical key exchange
-([METHODOLOGY §3](METHODOLOGY.md#3-grades)). Only Ready endpoints are
+([METHODOLOGY §3](METHODOLOGY.md#3-grades)). A **Classical only** endpoint
+that accepts PQC-only ML-KEM is described as such: browsers don't offer
+it, so most clients still get classical key exchange. Only Ready endpoints are
 described as having post-quantum key exchange in use. Whether these
 endpoints are your production service is for you to state.
 *Not covered:* support arrangements, service-level agreements, and

@@ -124,6 +124,8 @@ def card_title(entry: dict[str, Any]) -> str:
             return "A preference change away from Ready."
         case Grade.HYBRID_PARTIAL:
             return "One group away from Ready."
+        case Grade.CLASSICAL_ONLY if entry.get("pure_mlkem_accepted"):
+            return "Post-quantum, but not the kind browsers use."
         case Grade.CLASSICAL_ONLY:
             return "Not post-quantum yet."
         case _:
