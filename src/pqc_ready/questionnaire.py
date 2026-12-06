@@ -386,7 +386,7 @@ def _q17(scan: Scan) -> list[str]:
                 + ". Our browser-like handshake did not show which group the "
                 "server picks, so we could not observe what a browser gets."
             )
-        elif r["grade"] == "Classical only":
+        elif r["grade"] in ("Classical only", "No hybrid (pure ML-KEM only)"):
             lines.append(f"TLS {r['endpoint']}: no PQ/T hybrid was negotiated.")
         if pure := r.get("pure_mlkem_accepted"):
             lines.append(
@@ -447,7 +447,9 @@ def _q21(scan: Scan) -> list[str]:
 
 def _means(proto: str, e: Mapping[str, Any]) -> str:
     grade = e["grade"]
-    if grade == "Classical only" and (pure := e.get("pure_mlkem_accepted")):
+    if grade == "No hybrid (pure ML-KEM only)" and (
+        pure := e.get("pure_mlkem_accepted")
+    ):
         return (
             "no hybrid post-quantum key exchange was observed. The server "
             "accepts PQC-only ML-KEM (" + ", ".join(pure) + "), but current "

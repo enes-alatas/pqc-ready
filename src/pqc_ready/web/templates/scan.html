@@ -36,6 +36,8 @@
     </ol>
   {% elif job.status == Status.DONE %}
     {% set s = job.result %}{% set r = s.tls[0] %}{% set strip = handshake_strip(r) %}
+    {#- The lowest grade: No hybrid (pure ML-KEM only) takes Classical only's place (#125). #}
+    {% set low = r.grade if r.grade == "No hybrid (pure ML-KEM only)" else "Classical only" %}
     {% if strip %}
     <h1 class="pick">{{ strip.before }}<span class="{{ grade_class(r.grade) }}">{{ strip.chosen }}</span>{{ strip.after }}</h1>
     {% else %}
@@ -54,7 +56,7 @@
   <div class="t t-left">We offered, like a browser</div>
   <div class="t t-right">Your server picked</div>
   {#- Wires from the chosen offer and from the grade's row to the box. Row i is centred at 60 + 52i. -#}
-  {% set left_y = 60 + 52 * strip.chosen_index %}{% set right_y = 60 + 52 * ["Ready", "Hybrid partial", "Classical only"].index(r.grade) %}
+  {% set left_y = 60 + 52 * strip.chosen_index %}{% set right_y = 60 + 52 * ["Ready", "Hybrid partial", low].index(r.grade) %}
   <svg class="w" aria-hidden="true">
     <polyline points="360,{{ left_y }} 395,{{ left_y }} 395,112 430,112"/>
     <polyline points="730,112 765,112 765,{{ right_y }} 800,{{ right_y }}"/>
@@ -69,7 +71,7 @@
     <div class="ch">{{ strip.protocol }} · chose <span class="{{ grade_class(r.grade) }}">{{ strip.chosen }}</span></div>
   </div>
   <ul class="side right">
-    {% for grade, kind, label in [("Ready", "ready", "the hybrid"), ("Hybrid partial", "hybrid", "classical, can do hybrid"), ("Classical only", "classic", "classical, no hybrid")] %}
+    {% for grade, kind, label in [("Ready", "ready", "the hybrid"), ("Hybrid partial", "hybrid", "classical, can do hybrid"), (low, "classic", "no hybrid" if low != "Classical only" else "classical, no hybrid")] %}
     <li class="row r{{ loop.index0 }}{{ ' on ' ~ grade_class(grade) if grade == r.grade else ' off' }}"><span class="grp">{{ label }}</span><span class="g {{ kind }}">{{ icon(kind) }} {{ grade }}{% if grade == r.grade %}<span class="vh"> (this server)</span>{% endif %}</span></li>
     {% endfor %}
   </ul>
@@ -84,12 +86,12 @@
   </p>
 </section>
 {% set why, fixes = tls_advice(r) %}
-{% set grades = ["Classical only", "Hybrid partial", "Ready"] %}
+{% set grades = [low, "Hybrid partial", "Ready"] %}
 <section class="card" aria-labelledby="card-title">
   <div class="fhd">
     <h2 id="card-title">{{ card_title(r) }}</h2>
     {% if r.grade in grades %}
-    <ol class="track" aria-label="Grades, from Classical only to Ready">
+    <ol class="track" aria-label="Grades, from {{ low }} to Ready">
       {% for g in grades %}
       <li class="{{ grade_class(g) }}{{ ' here' if g == r.grade }}{{ ' goal' if g == 'Ready' and r.grade != 'Ready' }}">{{ g }}{% if g == r.grade %} <i>you are here</i>{% endif %}</li>
       {% endfor %}

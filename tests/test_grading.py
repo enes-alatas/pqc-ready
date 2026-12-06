@@ -202,11 +202,31 @@ class TestLiveLocalServer:
         g = grade_tls(live(tls_server("-groups", "X25519:secp256r1")))
         assert g.grade is Grade.CLASSICAL_ONLY
 
-    def test_pure_mlkem_only_stays_classical_only(
+    def test_pure_mlkem_only_gets_its_own_label(
         self, tls_server: ServerFactory
     ) -> None:
-        # Browsers offer only the hybrid, so they get X25519 here (§3).
+        # Browsers offer only the hybrid, so they get X25519 here (§3), but
+        # "Classical only" would be false on its own (#125).
         g = grade_tls(live(tls_server("-groups", "MLKEM1024:MLKEM768:X25519")))
+        assert g.grade is Grade.NO_HYBRID
+        assert g.basis.endswith("accepted only pure ML-KEM (MLKEM768, MLKEM1024).")
+
+    @pytest.mark.parametrize("groups", ["MLKEM768", "MLKEM768:MLKEM1024"])
+    def test_a_server_with_only_pure_mlkem_is_not_could_not_test(
+        self, tls_server: ServerFactory, groups: str
+    ) -> None:
+        # #125's own case: T1 and T3 are refused, only pure ML-KEM completes.
+        g = grade_tls(live(tls_server("-groups", groups)))
+        assert g.grade is Grade.NO_HYBRID, g.basis
+        assert g.basis.startswith("T1 and T3 failed (T1: ")
+        assert "No handshake completed" not in g.basis
+        pure = ", ".join(sorted(groups.split(":"), key=["MLKEM768", "MLKEM1024"].index))
+        assert g.basis.endswith(f"accepted only pure ML-KEM ({pure}).")
+
+    def test_x25519_only_is_still_classical_only(
+        self, tls_server: ServerFactory
+    ) -> None:
+        g = grade_tls(live(tls_server("-groups", "X25519")))
         assert g.grade is Grade.CLASSICAL_ONLY
 
     def test_tls12_rsa_key_transport_is_classical_only(
@@ -317,5 +337,6 @@ def test_grade_labels_match_the_methodology() -> None:
         "Ready",
         "Hybrid partial",
         "Classical only",
+        "No hybrid (pure ML-KEM only)",
         "Could not test",
     ]

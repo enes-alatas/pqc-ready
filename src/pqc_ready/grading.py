@@ -18,6 +18,10 @@ class Grade(StrEnum):
     READY = "Ready"
     HYBRID_PARTIAL = "Hybrid partial"
     CLASSICAL_ONLY = "Classical only"
+    #: No hybrid accepted, but pure ML-KEM is (METHODOLOGY §3, #125). Ranks
+    #: with Classical only: browsers offer only hybrids, so they still get
+    #: classical key exchange. Only the name differs.
+    NO_HYBRID = "No hybrid (pure ML-KEM only)"
     COULD_NOT_TEST = "Could not test"
 
 
@@ -95,7 +99,20 @@ def grade_tls(probe: TlsProbe) -> Graded:
                 "so the server's preference is unknown."
             ),
         )
+    pure = probe.pure_mlkem_accepted
     if not (t1.completed or t3.completed):
+        if pure and not unobserved:
+            # Only pure ML-KEM works: a refusal of every classical and hybrid
+            # offer is about key exchange, so this is a grade, not "Could
+            # not test" (#125).
+            return Graded(
+                grade=Grade.NO_HYBRID,
+                basis=(
+                    f"T1 and T3 failed (T1: {t1.error}; T3: {t3.error}), T2 "
+                    "refused every hybrid ML-KEM group, and the server accepted "
+                    f"only pure ML-KEM ({', '.join(pure)})."
+                ),
+            )
         return Graded(
             grade=Grade.COULD_NOT_TEST,
             basis=f"No handshake completed (T1: {t1.error}; T3: {t3.error}).",
@@ -112,6 +129,15 @@ def grade_tls(probe: TlsProbe) -> Graded:
             ),
         )
     spoke = t1 if t1.completed else t3
+    if pure:
+        return Graded(
+            grade=Grade.NO_HYBRID,
+            basis=(
+                f"The server completed {_describe(spoke)}, refused every "
+                "hybrid ML-KEM group in T2, and accepted only pure ML-KEM "
+                f"({', '.join(pure)})."
+            ),
+        )
     return Graded(
         grade=Grade.CLASSICAL_ONLY,
         basis=(

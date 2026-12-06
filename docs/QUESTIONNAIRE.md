@@ -168,8 +168,8 @@ they will choose it; the scan reads the server's list and does not run a
 key exchange. **Hybrid partial** means the server accepts post-quantum
 key exchange but does not choose it, so most clients still get classical
 key exchange
-([METHODOLOGY §3](METHODOLOGY.md#3-grades)). A **Classical only** endpoint
-that accepts PQC-only ML-KEM is described as such: browsers don't offer
+([METHODOLOGY §3](METHODOLOGY.md#3-grades)). A **No hybrid (pure ML-KEM
+only)** endpoint is described as accepting PQC-only ML-KEM: browsers don't offer
 it, so most clients still get classical key exchange. Only TLS endpoints
 graded Ready are described as having post-quantum key exchange in use;
 SSH endpoints are described by what the server offers. Whether these

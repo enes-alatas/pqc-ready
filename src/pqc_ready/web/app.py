@@ -95,7 +95,7 @@ def handshake_strip(entry: dict[str, Any]) -> Strip | None:
             else:
                 before = f"Accepts {' and '.join(accepted)}, but picked "
             after = "."
-        case Grade.CLASSICAL_ONLY:
+        case Grade.CLASSICAL_ONLY | Grade.NO_HYBRID:
             before, after = (
                 "Picked ",
                 ", and refused every hybrid ML-KEM group we tried.",
@@ -167,7 +167,7 @@ def card_title(entry: dict[str, Any]) -> str:
             return "A preference change away from Ready."
         case Grade.HYBRID_PARTIAL:
             return "One group away from Ready."
-        case Grade.CLASSICAL_ONLY if entry.get("pure_mlkem_accepted"):
+        case Grade.NO_HYBRID:
             return "Post-quantum, but not the kind browsers use."
         case Grade.CLASSICAL_ONLY:
             return "Not post-quantum yet."
@@ -182,7 +182,13 @@ def minutes(seconds: int) -> str:
 
 
 def grade_class(grade: str) -> str:
-    """The CSS class that colours a grade, e.g. ``grade-hybrid_partial``."""
+    """The CSS class that colours a grade, e.g. ``grade-hybrid_partial``.
+
+    No hybrid (pure ML-KEM only) ranks with Classical only, so it shares
+    its colour (#125).
+    """
+    if grade == Grade.NO_HYBRID:
+        grade = Grade.CLASSICAL_ONLY
     return "grade-" + grade.lower().replace(" ", "_")
 
 

@@ -53,7 +53,7 @@ def test_summary_in_the_doc_lists_the_partly_questions() -> None:
 
 
 def test_pure_mlkem_is_stated_as_observed() -> None:
-    entry = tls("Classical only", pure_mlkem_accepted=["MLKEM1024"])
+    entry = tls("No hybrid (pure ML-KEM only)", pure_mlkem_accepted=["MLKEM1024"])
     a = answers(scan([entry]))
     assert a["Q17"]["answer"][-1] == (
         "TLS www.example.test:443: the server also accepts PQC-only ML-KEM "

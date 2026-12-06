@@ -261,7 +261,8 @@ Each endpoint gets exactly one grade.
 |---|---|---|
 | **Ready** | T1 negotiates a hybrid ML-KEM group. A modern client gets post-quantum key exchange by default. | The server offers `mlkem768x25519-sha256` or an `sntrup761x25519` method. Current OpenSSH clients propose these by default, so they get post-quantum key exchange. |
 | **Hybrid partial** | T1 picks a classical group, but T2 shows the server accepts a hybrid ML-KEM group. The server can do it but does not prefer it, so most clients still get classical key exchange. | The server offers only the other [§2.2](#22-ssh) methods (`mlkem768nistp256-sha256`, `mlkem1024nistp384-sha384`). Current OpenSSH clients do not propose them by default, so most clients still get classical key exchange. |
-| **Classical only** | No probe negotiates a hybrid ML-KEM group, including TLS 1.2-only servers. A server that accepts only pure ML-KEM gets this grade too, with a note (below). | No post-quantum method is offered. |
+| **Classical only** | No probe negotiates a hybrid ML-KEM group or a pure ML-KEM group, including TLS 1.2-only servers. | No post-quantum method is offered. |
+| **No hybrid (pure ML-KEM only)** | No probe negotiates a hybrid ML-KEM group, but T2 shows the server accepts a pure ML-KEM group (below). It ranks with Classical only: browsers still get classical key exchange. | Does not apply. |
 | **Could not test** | The endpoint did not answer, or the handshake failed for a reason that is not about key exchange. This includes a T2 handshake that failed without a refusal ([§2.1](#21-tls-https-and-other-tls-services)), and T1 failing while T2 succeeds: the server accepts a hybrid ML-KEM group, but we could not see what a normal client gets, so the report shows both results instead of a grade. We never guess a grade. | Same. |
 
 **What "Ready" means, and what it does not.** "Ready" means that traffic to
@@ -285,8 +286,11 @@ IANA registry, from
 which is approved but not yet published as an RFC. The registry does not mark
 them as recommended. Current browsers offer only the hybrid, so a server that
 accepts pure ML-KEM but no hybrid still gives browsers classical key exchange.
-Its grade is therefore unchanged, and the report adds a note naming the pure
-ML-KEM groups it accepts.
+It gets its own grade, **No hybrid (pure ML-KEM only)**, because "Classical
+only" would be false for anyone who reads the grade on its own. It ranks with
+Classical only, has the same fix (enable the hybrid), and the report names the
+pure ML-KEM groups it accepts. A server that also accepts a hybrid is graded
+by the hybrid, and its pure ML-KEM groups are listed as information.
 
 A **domain's** summary lists its endpoint grades side by side. It does not
 average them.

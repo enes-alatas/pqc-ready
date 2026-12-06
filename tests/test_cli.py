@@ -165,7 +165,7 @@ class TestLiveTls:
         out = StringIO()
         main(["scan", "--json", "--openssl", OPENSSL, f"127.0.0.1:{port}"], out)
         [r] = json.loads(out.getvalue())["tls"]
-        assert r["grade"] == "Classical only"
+        assert r["grade"] == "No hybrid (pure ML-KEM only)"
         assert r["pq_groups_accepted"] == []
         assert r["pure_mlkem_accepted"] == ["MLKEM1024"]
         assert r["t2_pure_mlkem"]["MLKEM1024"]["group"] == "MLKEM1024"

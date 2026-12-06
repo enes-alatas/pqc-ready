@@ -114,7 +114,7 @@ def test_classical_fix_names_the_group_and_checked_settings() -> None:
 
 
 def test_pure_mlkem_only_is_not_called_all_classical() -> None:
-    entry = tls("Classical only", pure_mlkem_accepted=["MLKEM1024"])
+    entry = tls("No hybrid (pure ML-KEM only)", pure_mlkem_accepted=["MLKEM1024"])
     why, fixes = report.tls_advice(entry)
     assert "refused every hybrid" not in why
     assert why.startswith(

@@ -111,6 +111,13 @@ _TLS_WHY = {
         "including `X25519MLKEM768`, the one current browsers use. So they "
         "get classical key exchange. " + _HNDL
     ),
+    # Replaced by _TLS_PURE_ONLY_WHY, which names the groups; kept so every
+    # grade has a "why".
+    "No hybrid (pure ML-KEM only)": (
+        "The server can do post-quantum key exchange, but only pure ML-KEM, "
+        "without a classical half. Current browsers offer only the hybrid, so "
+        "they and most other clients still get classical key exchange. " + _HNDL
+    ),
     "Could not test": (
         "We could not observe the key exchange, so we give no grade. We never "
         "guess one."
@@ -132,14 +139,24 @@ _TLS_FIX = {
         "`ssl_ecdh_curve X25519MLKEM768:X25519;`. Many CDNs can enable it "
         "for you."
     ),
+    # Ranks with Classical only (#125): the same fix gets browsers there.
+    "No hybrid (pure ML-KEM only)": (
+        "Enable the hybrid group `X25519MLKEM768` too. Current browsers offer "
+        "only hybrid groups, so pure ML-KEM alone gives them classical key "
+        "exchange. It needs TLS 1.3 and a TLS library that supports it. "
+        "OpenSSL 3.5 and later offers it by default. In nginx built with "
+        "OpenSSL 3.5 or later, for example: "
+        "`ssl_ecdh_curve X25519MLKEM768:X25519;`. Many CDNs can enable it "
+        "for you."
+    ),
     "Could not test": (
         "Check that the endpoint is reachable from the internet on this port "
         "and serves TLS, then scan again."
     ),
 }
 
-# Classical only, but T2 saw pure ML-KEM accepted (METHODOLOGY §3): say what
-# was observed, not "no post-quantum".
+# No hybrid (pure ML-KEM only), METHODOLOGY §3: say what was observed, not
+# "no post-quantum".
 _TLS_PURE_ONLY_WHY = (
     "The server can do post-quantum key exchange, but only pure ML-KEM "
     "({groups}), without a classical half. Current browsers offer only the "
@@ -422,7 +439,7 @@ def tls_advice(r: Mapping[str, Any]) -> tuple[str, list[str]]:
                 [_TLS_MLKEM768_UNKNOWN_FIX],
             )
     pure = r.get("pure_mlkem_accepted", [])
-    if grade == "Classical only" and pure:
+    if grade == "No hybrid (pure ML-KEM only)" and pure:
         why = _TLS_PURE_ONLY_WHY.format(groups=" and ".join(f"`{g}`" for g in pure))
     completed = [r["t1_preferred"], r["t3_baseline"]]
     protocols = {h["protocol"] for h in completed if h["completed"]}
