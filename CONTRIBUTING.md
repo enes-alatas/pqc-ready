@@ -64,3 +64,8 @@ If your tools are elsewhere, point the tests at them:
 | `PQC_READY_SSH`, `PQC_READY_SSH_KEYGEN` | `ssh`, `ssh-keygen` |
 | `PQC_READY_SSHD` | `sshd` on PATH, else `/usr/sbin/sshd` |
 | `PQC_READY_SSHD_SESSION`, `PQC_READY_SSHD_AUTH` | unset (sshd's built-in paths) |
+
+## Releases
+
+How releases are numbered and tagged, and why reports depend on it:
+[docs/RELEASING.md](docs/RELEASING.md).
