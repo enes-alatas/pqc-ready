@@ -107,7 +107,7 @@ QUESTIONS: Sequence[Question] = (
         id="Q13",
         phase=_ASSESS,
         text="Can customers choose stronger cryptographic settings today?",
-        not_covered="Any other setting customers can choose, such as key sizes, "
+        not_covered="Any other setting users can choose, such as key sizes, "
         "certificate types, or options inside your product.",
     ),
     Question(
@@ -181,7 +181,7 @@ QUESTIONS: Sequence[Question] = (
         id="Q24",
         phase=_IMPLEMENT,
         text="How do customers enable PQC in your product or service?",
-        not_covered="Anything customers must do in your product itself, such as "
+        not_covered="Anything users must do in your product itself, such as "
         "settings, agents, or integrations. Client support is not tested.",
     ),
     Question(id="Q25", phase=_IMPLEMENT, text="Is PQC included in base licensing?"),
@@ -474,5 +474,5 @@ def _q24(scan: Scan) -> list[str]:
         if s["grade"] == "Ready"
     ]
     if lines:
-        lines.append("In every case the customer's client must also support it.")
+        lines.append("In every case the client must also support it.")
     return lines
