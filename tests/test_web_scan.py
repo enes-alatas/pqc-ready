@@ -866,7 +866,7 @@ def test_finding_card_shows_the_three_handshakes() -> None:
 
 
 def test_pure_mlkem_is_shown_as_information() -> None:
-    entry = tls_json("Classical only", t1_preferred=t1("X25519"))
+    entry = tls_json("No hybrid (pure ML-KEM only)", t1_preferred=t1("X25519"))
     entry["t2_pure_mlkem"] = {
         "MLKEM1024": {"offered": "MLKEM1024", "completed": True,
                       "protocol": "TLSv1.3", "group": "MLKEM1024", "error": None},
@@ -884,6 +884,31 @@ def test_pure_mlkem_is_shown_as_information() -> None:
     title = "Post-quantum, but not the kind browsers use."
     assert f'<h2 id="card-title">{title}</h2>' in page
     assert "refused every hybrid post-quantum group" not in page
+    # #125: its own label, in Classical only's place and colour.
+    label = "No hybrid (pure ML-KEM only)"
+    assert f'<span class="grade-classical_only">{label}.</span>' in page
+    assert f"{label} <i>you are here</i>" in page
+    assert "Classical only <i>you are here</i>" not in page
+    assert f'{label}<span class="vh"> (this server)</span>' in page
+    assert f'aria-label="Grades, from {label} to Ready"' in page
+
+
+def test_pure_mlkem_with_no_classical_handshake_renders() -> None:
+    # #125's own case: T1 and T3 are refused, only pure ML-KEM completes.
+    entry = tls_json(
+        "No hybrid (pure ML-KEM only)", t1_preferred=t1(None, completed=False)
+    )
+    entry["t2_pure_mlkem"] = {
+        "MLKEM768": {"offered": "MLKEM768", "completed": True,
+                     "protocol": "TLSv1.3", "group": "MLKEM768", "error": None},
+    }  # fmt: skip
+    entry["pure_mlkem_accepted"] = ["MLKEM768"]
+    with finished(entry) as (c, url):
+        r = c.get(url)
+    assert r.status_code == 200
+    label = "No hybrid (pure ML-KEM only)"
+    assert f'<h1 class="grade-classical_only">{label}</h1>' in r.text
+    assert f'aria-label="Grades, from {label} to Ready"' in r.text
 
 
 def test_three_handshakes_say_when_t2_did_not_run() -> None:

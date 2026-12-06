@@ -56,8 +56,8 @@ docker run --rm pqc-ready scan www.example.com
 docker run --rm pqc-ready scan --md www.example.com > report.md
 ```
 
-Each endpoint gets one grade (Ready, Hybrid partial, Classical only, or
-Could not test) and a sentence that says which observation it came from.
+Each endpoint gets one grade (Ready, Hybrid partial, Classical only,
+No hybrid (pure ML-KEM only), or Could not test) and a sentence that says which observation it came from.
 TLS endpoints also list the certificate chain, with flags for weak or
 post-quantum keys and signatures.
 
