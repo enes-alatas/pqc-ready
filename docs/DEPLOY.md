@@ -34,6 +34,7 @@ Then open `https://<your domain>/`.
 | `PQC_READY_FROM` | yes | Where scans run from. Every report shows it, because a scan's result can depend on where it runs ([METHODOLOGY §5](METHODOLOGY.md#5-who-we-scan)). Name the place and the provider, for example `a server in Frankfurt, Germany (Example Cloud)`. |
 | `PQC_READY_SCANS_PER_HOUR` | no | New scans one visitor may start per rolling hour. The default is 10. |
 | `PQC_READY_REUSE_SECONDS` | no | How long a target's last result is shown again instead of a new scan. The default is 120. |
+| `PQC_READY_PORT` | no | The port the app listens on, on `127.0.0.1` only. The default is 8000. Change it if another program on the server uses 8000. |
 
 ## How it is put together
 
@@ -44,8 +45,8 @@ Then open `https://<your domain>/`.
   - Caddy sees each visitor's real IPv4 or IPv6 address, which the
     per-visitor limit counts. IPv6 addresses are grouped by /64.
   - The app can scan IPv6-only servers.
-  - The app listens on `127.0.0.1:8000` only, so it is reachable only
-    through Caddy.
+  - The app listens on `127.0.0.1` only, on `PQC_READY_PORT` (8000 by
+    default), so it is reachable only through Caddy.
 - **Visitor addresses.** Caddy replaces any `X-Forwarded-For` header a
   visitor sends with the address it actually sees. The app trusts that
   header only from `127.0.0.1` (`FORWARDED_ALLOW_IPS`), so a visitor cannot
@@ -72,6 +73,44 @@ Then open `https://<your domain>/`.
   the name once and refuses private, loopback and other non-public
   addresses ([SECURITY.md](../SECURITY.md)). It then connects to the
   address it checked.
+
+## Behind a Caddy you already run
+
+If the server already runs Caddy as a system service for other sites, use
+that Caddy instead of the kit's:
+
+1. Fill in `deploy/.env` as above. `PQC_READY_DOMAIN` is still required,
+   though the kit's Caddy won't run. Set `PQC_READY_PORT` if 8000 is taken.
+2. Start only the app: `docker compose up -d --build web`.
+3. Add a site to your Caddyfile, with your domain and port, then
+   `sudo systemctl reload caddy`:
+
+   ```caddyfile
+   pqc.example.com {
+   	encode zstd gzip
+   	header Strict-Transport-Security "max-age=31536000"
+   	reverse_proxy 127.0.0.1:8000
+   }
+   ```
+
+Two conditions keep the per-visitor limit honest:
+
+- **Caddy must run on the host**, not in a container with its own network.
+  The app trusts `X-Forwarded-For` only from `127.0.0.1`. A Caddy in a
+  bridge network reaches the app from another address, so every visitor
+  would count as that one address, and it couldn't reach `127.0.0.1` at all.
+- **Check your Caddy's `trusted_proxies`.** If your Caddyfile's global
+  options have `servers { trusted_proxies … }`, Caddy passes on the
+  `X-Forwarded-For` of any visitor who connects from inside those ranges,
+  so that visitor can choose their own address and get round the limit.
+  The setting is shared by every site on that listener, so it can't be
+  turned off for pqc-ready alone. Make sure no visitor can reach Caddy from
+  inside those ranges (`0.0.0.0/0` means everyone; `private_ranges` means
+  any machine on your private network). If you can't, don't use this Caddy
+  for pqc-ready: use the kit's own Caddy on another server.
+
+For the checks below, `docker compose ps` shows only `web`, and to update
+use `docker compose build --no-cache web && docker compose up -d web`.
 
 ## Check it after deploying
 

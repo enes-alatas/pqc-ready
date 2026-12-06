@@ -80,3 +80,16 @@ jobs:
           # Caddy's admin API is off, so nothing listens on the host's :2019.
           if curl -s -o /dev/null http://127.0.0.1:2019/config/; then exit 1; fi
           docker compose down
+      - name: Deploy kit runs the app alone on another port, for a host Caddy
+        working-directory: deploy
+        run: |
+          printf 'PQC_READY_DOMAIN=localhost\nPQC_READY_FROM=CI\nPQC_READY_PORT=8137\n' > .env
+          docker compose up -d web
+          for i in $(seq 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q web)")
+            [ "$status" = healthy ] && break; sleep 2
+          done
+          test "$status" = healthy
+          curl -fsS http://127.0.0.1:8137/healthz
+          if curl -s -o /dev/null http://127.0.0.1:8000/healthz; then exit 1; fi
+          docker compose down
