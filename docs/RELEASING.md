@@ -31,11 +31,17 @@ Before 1.0:
 1. Open an issue with the chore form: "Release X.Y.Z".
 2. In one PR, set `version = "X.Y.Z"` in `pyproject.toml` (drop `.dev0`) and
    run `uv lock`. The PR body lists the PRs merged since the last release.
-3. Once it is merged, the maintainer tags the merge commit and pushes the
-   tag:
+3. Once it is merged, the maintainer tags the commit on `main` that sets
+   `version = "X.Y.Z"`, and pushes the tag. With rebase-merge there is no
+   merge commit, and the commit on `main` has a different hash from the one
+   on the PR branch. Find it on `main` (the oldest match: once `main` moves
+   to the next `.dev0`, the newest match is the commit that removed the
+   line):
 
    ```sh
-   git tag -a vX.Y.Z -m "pqc-ready X.Y.Z" <merge commit>
+   git fetch origin
+   C=$(git log --reverse --format=%H -S 'version = "X.Y.Z"' origin/main -- pyproject.toml | head -1)
+   git tag -a vX.Y.Z -m "pqc-ready X.Y.Z" "$C"
    git push origin vX.Y.Z
    ```
 
