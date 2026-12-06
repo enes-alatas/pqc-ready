@@ -1,7 +1,7 @@
 # pqc-ready
 
-**Status: pre-alpha.** The CLI scanner works (see [Usage](#usage)). The web
-UI is not built yet.
+**Status: pre-alpha.** The CLI scanner and the web app both work (see
+[Usage](#usage) and [Web app](#web-app)).
 
 pqc-ready checks how ready a vendor's public endpoints are for post-quantum
 cryptography, then writes a report that the vendor can hand to customers and
@@ -60,19 +60,39 @@ Could not test) and a sentence that says which observation it came from.
 TLS endpoints also list the certificate chain, with flags for weak or
 post-quantum keys and signatures.
 
-The web app is in progress. So far it serves only the start page:
+## Web app
+
+The web app scans TLS and certificates on port 443 of any public domain or
+public IP address. It shows the grade, the handshakes we made, the
+certificate chain and the suggested questionnaire answers, with Markdown and
+JSON downloads. It does not scan SSH
+([METHODOLOGY §5](docs/METHODOLOGY.md#5-who-we-scan)). Scans wait in a queue,
+each client may run a limited number per hour, and a recent result for the
+same target is shown again for a short time instead of a new scan.
+
+Run it locally:
 
 ```sh
 uv run --extra web uvicorn pqc_ready.web:app   # http://127.0.0.1:8000
 ```
+
+To run it on a server behind HTTPS, see [docs/DEPLOY.md](docs/DEPLOY.md).
+
+Still missing before a public launch: the app's links to the methodology and
+the questionnaire point into this repository, which is private for now, so a
+public visitor gets a 404
+([#121](https://github.com/enes-alatas/pqc-ready/issues/121)).
 
 ## Roadmap
 
 1. Done: methodology (what is checked, how it is graded, what is out of scope)
 2. Done: CLI scanner (TLS, SSH, certificate probes) with tests for each probe
 3. Done: report in Markdown and JSON, with suggested questionnaire answers
-4. Web UI: TLS and certificate scan, a visual report, Markdown and JSON
-   downloads. A printable PDF only if users ask for it.
+4. Web app: TLS and certificate scans, a visual report, Markdown and JSON
+   downloads, and a deploy kit all work. Before a public launch, its links to
+   the methodology must work outside this private repository
+   ([#121](https://github.com/enes-alatas/pqc-ready/issues/121)). A
+   printable PDF only if users ask for it.
 
 ## Contributing and security
 
