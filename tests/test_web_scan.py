@@ -21,7 +21,7 @@ from test_report import tls as tls_json
 
 from pqc_ready import questionnaire, report
 from pqc_ready.address import NotPublicError
-from pqc_ready.cli import Target, TlsResult, scan_tls
+from pqc_ready.cli import TLS_STEPS, Target, TlsResult, scan_tls
 from pqc_ready.probes.tls import T1_GROUPS, T3_GROUPS
 from pqc_ready.web import create_app
 from pqc_ready.web.app import (
@@ -31,7 +31,7 @@ from pqc_ready.web.app import (
     handshake_strip,
     parse_domain,
 )
-from pqc_ready.web.scans import Scanner, client_key
+from pqc_ready.web.scans import Scanner, Step, client_key
 
 
 def resolver(answer: Sequence[str] = ("203.0.113.7",)):  # type: ignore[no-untyped-def]
@@ -51,7 +51,7 @@ class FakeScan:
         self.most = 0
         self._lock = threading.Lock()
 
-    def __call__(self, target: Target, address: str) -> dict[str, Any]:
+    def __call__(self, target: Target, address: str, step: Step) -> dict[str, Any]:
         with self._lock:
             self.calls.append((target, address))
             self.running += 1
@@ -189,7 +189,7 @@ def test_slow_resolver_ends_the_scan(fake: FakeScan) -> None:
 
 
 def test_a_crashing_scan_ends_the_job_not_the_app() -> None:
-    def crash(target: Target, address: str) -> dict[str, Any]:
+    def crash(target: Target, address: str, step: Step) -> dict[str, Any]:
         raise RuntimeError("/secret/path exploded")
 
     with client_for(Scanner(crash, resolve=resolver())) as c:
@@ -349,7 +349,9 @@ def test_each_unfinished_step_shows_its_indicator_and_what_is_happening(
         assert "busy" not in page
 
         looked_up.set()
-        page = wait_for(c, first, "Running real TLS handshakes with 203.0.113.7.")
+        page = wait_for(
+            c, first, "Running real TLS handshakes with 203.0.113.7, one after another."
+        )
         assert 'class="busy" role="progressbar"' in page
         assert "Looking up" not in page
         fake.release.set()
@@ -412,7 +414,7 @@ LEAF = {
 def finished(entry: dict[str, Any]) -> Iterator[tuple[TestClient, str]]:
     """A client, and the URL of a scan that finished with ``entry``."""
 
-    def done(target: Target, address: str) -> dict[str, Any]:
+    def done(target: Target, address: str, step: Step) -> dict[str, Any]:
         return scan_json([entry | {"endpoint": str(target)}])
 
     with client_for(Scanner(done, resolve=resolver())) as c:
@@ -757,7 +759,10 @@ def test_default_scan_returns_the_cli_json_with_the_vantage_point(
     port = tls_server()
     monkeypatch.setenv("PQC_READY_OPENSSL", OPENSSL)
     monkeypatch.setenv("PQC_READY_FROM", "a test runner")
-    data = default_scan(Target("www.example.test", port), "127.0.0.1")
+    seen: list[str] = []
+    data = default_scan(Target("www.example.test", port), "127.0.0.1", seen.append)
+    # The page's progress (#149) hears every step, in order.
+    assert tuple(seen) == TLS_STEPS
     assert data["from"] == "a test runner"
     assert re.fullmatch(r"\d+\.\d+\.\d+", data["OpenSSL"])
     assert data["ownership_verified"] is False
@@ -990,7 +995,7 @@ def test_a_recent_result_is_reused_then_expires(fake: FakeScan) -> None:
 
 
 def test_a_failed_scan_is_not_reused() -> None:
-    def broken(target: Target, address: str) -> dict[str, Any]:
+    def broken(target: Target, address: str, step: Step) -> dict[str, Any]:
         raise RuntimeError("probe crashed")
 
     with client_for(Scanner(broken, resolve=resolver())) as c:
@@ -1132,3 +1137,51 @@ def test_the_handshake_strip_says_when_the_server_refused_us_after() -> None:
         '<span class="no">then refused:</span> tlsv13 alert certificate required '
         "(TLS alert 116)"
     ) in page
+
+
+def test_running_page_lists_the_real_steps_done_now_and_to_come() -> None:
+    # #149: each step is marked done only once the scan has reported the next.
+    reached = threading.Event()
+    go = threading.Event()
+
+    def scan(target: Target, address: str, step: Step) -> dict[str, Any]:
+        for name in ("T1", "T2 X25519MLKEM768", "T2 SecP256r1MLKEM768"):
+            step(name)
+        reached.set()
+        go.wait(10)
+        return scan_json([tls_json("Ready", endpoint=str(target))])
+
+    with client_for(Scanner(scan, resolve=resolver())) as c:
+        url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
+        assert reached.wait(5)
+        page = wait_for(c, url, "Scanning")
+        steps = re.findall(r'<li class="(done|now|todo)"><i></i>(.*?)</li>', page)
+        assert [(state, re.sub(r"<[^>]+>", "", text)) for state, text in steps] == [
+            ("done", "Find the address of www.example.test"),
+            ("done", "Connect the way a browser does"),
+            ("done", "Try post-quantum group 1 of 6: X25519MLKEM768"),
+            ("now", "Try post-quantum group 2 of 6: SecP256r1MLKEM768"),
+            ("todo", "Try post-quantum group 3 of 6: SecP384r1MLKEM1024"),
+            ("todo", "Try post-quantum group 4 of 6: MLKEM512"),
+            ("todo", "Try post-quantum group 5 of 6: MLKEM768"),
+            ("todo", "Try post-quantum group 6 of 6: MLKEM1024"),
+            ("todo", "Connect with classical encryption only"),
+            ("todo", "Read the certificates"),
+        ]
+        # One short line for screen readers; the list itself is hidden from
+        # them, so the live region doesn't re-read it at every step.
+        assert '<ol class="steps" aria-hidden="true">' in page
+        live = re.findall(r'<p class="vh">(Step [^<]*)</p>', page)
+        assert live == [
+            "Step 4 of 10: Try post-quantum group 2 of 6: SecP256r1MLKEM768"
+        ]
+        go.set()
+        wait_for(c, url, "Ready")
+
+
+def test_cli_steps_are_the_probe_order_then_certificates() -> None:
+    from pqc_ready.probes.tls import PQ_GROUPS, PURE_MLKEM_GROUPS
+
+    groups = (*PQ_GROUPS, *PURE_MLKEM_GROUPS)
+    expected = ("T1", *(f"T2 {g}" for g in groups), "T3", "certificates")
+    assert expected == TLS_STEPS

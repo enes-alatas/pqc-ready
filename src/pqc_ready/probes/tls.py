@@ -9,6 +9,7 @@ OpenSSL did not print stays ``None``.
 import ipaddress
 import re
 import subprocess
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Final
 
@@ -30,6 +31,15 @@ T1_GROUPS: Final = "*X25519MLKEM768:*X25519:secp256r1:secp384r1"
 #: T3: classical groups only. This is the baseline that shows the endpoint
 #: speaks TLS at all, and it captures the certificate chain.
 T3_GROUPS: Final = "X25519:secp256r1:secp384r1:secp521r1:X448"
+
+#: The handshakes ``probe_tls`` makes, in order, by the name it passes to
+#: ``on_step``.
+STEPS: Final = (
+    "T1",
+    *(f"T2 {g}" for g in PQ_GROUPS),
+    *(f"T2 {g}" for g in PURE_MLKEM_GROUPS),
+    "T3",
+)
 
 MIN_OPENSSL: Final = (3, 5, 0)
 
@@ -302,21 +312,26 @@ def probe_tls(
     servername: str | None = None,
     openssl: str = "openssl",
     timeout: float = 15.0,
+    on_step: Callable[[str], None] | None = None,
 ) -> TlsProbe:
     """Run T1, T2 and T3 against ``host:port``.
 
     Any public domain may be scanned: these are the handshakes a browser
-    makes (METHODOLOGY.md §5).
+    makes (METHODOLOGY.md §5). ``on_step`` is called with each name in
+    ``STEPS`` as that handshake starts, so a caller can show progress.
     """
     version = require_openssl(openssl)
 
     def run(
+        step: str,
         groups: str,
         *,
         showcerts: bool = False,
         tls13_only: bool = False,
         check_after: bool = False,
     ) -> Handshake:
+        if on_step is not None:
+            on_step(step)
         return handshake(
             host,
             port,
@@ -329,16 +344,20 @@ def probe_tls(
             check_after=check_after,
         )
 
+    # T1 asks for the chain too: a server that refuses T3 (hybrid groups
+    # only) still shows its certificate there (#118).
+    # T1 and T3 also check for a refusal after the handshake (#116); the
+    # report's note comes from them. The order is STEPS.
+    preferred = run("T1", T1_GROUPS, showcerts=True, check_after=True)
+    supported = {g: run(f"T2 {g}", g, tls13_only=True) for g in PQ_GROUPS}
+    pure = {g: run(f"T2 {g}", g, tls13_only=True) for g in PURE_MLKEM_GROUPS}
+    baseline = run("T3", T3_GROUPS, showcerts=True, check_after=True)
     return TlsProbe(
         host=host,
         port=port,
         openssl_version=".".join(map(str, version)),
-        # T1 asks for the chain too: a server that refuses T3 (hybrid groups
-        # only) still shows its certificate there (#118).
-        # T1 and T3 also check for a refusal after the handshake (#116); the
-        # report's note comes from them.
-        preferred=run(T1_GROUPS, showcerts=True, check_after=True),
-        supported={g: run(g, tls13_only=True) for g in PQ_GROUPS},
-        baseline=run(T3_GROUPS, showcerts=True, check_after=True),
-        pure={g: run(g, tls13_only=True) for g in PURE_MLKEM_GROUPS},
+        preferred=preferred,
+        supported=supported,
+        baseline=baseline,
+        pure=pure,
     )

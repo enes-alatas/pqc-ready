@@ -25,11 +25,11 @@ from starlette.templating import Jinja2Templates
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from pqc_ready import __version__, questionnaire, report
-from pqc_ready.cli import Target, parse_target, scan_tls, to_json
+from pqc_ready.cli import TLS_STEPS, Target, parse_target, scan_tls, to_json
 from pqc_ready.grading import Grade
-from pqc_ready.probes.tls import PQ_GROUPS, is_ip
+from pqc_ready.probes.tls import PQ_GROUPS, PURE_MLKEM_GROUPS, is_ip
 from pqc_ready.web import docs
-from pqc_ready.web.scans import Busy, Job, Scanner, Status, TooMany
+from pqc_ready.web.scans import Busy, Job, Scanner, Status, Step, TooMany
 
 log = logging.getLogger(__name__)
 
@@ -116,6 +116,48 @@ def handshake_strip(entry: dict[str, Any]) -> Strip | None:
     )
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ProgressStep:
+    label: str
+    state: str
+    """"done", "now" or "todo"."""
+
+
+def _step_label(name: str) -> str:
+    match name:
+        case "T1":
+            return "Connect the way a browser does"
+        case "T3":
+            return "Connect with classical encryption only"
+        case "certificates":
+            return "Read the certificates"
+    group = name.removeprefix("T2 ")
+    groups = [*PQ_GROUPS, *PURE_MLKEM_GROUPS]
+    return (
+        f"Try post-quantum group {groups.index(group) + 1} of {len(groups)}: `{group}`"
+    )
+
+
+def progress(job: Job) -> list[ProgressStep]:
+    """The steps of a running scan, from the step the scan reports (#149).
+
+    Each step is done only once the scan has moved past it: nothing here
+    is estimated.
+    """
+    if job.address is None:
+        now = 0
+    else:
+        now = 1 + (TLS_STEPS.index(job.step) if job.step in TLS_STEPS else 0)
+    labels = [f"Find the address of {job.target.host}"]
+    labels += [_step_label(name) for name in TLS_STEPS]
+    return [
+        ProgressStep(
+            label=label, state="done" if i < now else "now" if i == now else "todo"
+        )
+        for i, label in enumerate(labels)
+    ]
+
+
 def card_title(entry: dict[str, Any]) -> str:
     """The finding card's heading: how far this endpoint is from Ready."""
     match entry["grade"]:
@@ -154,6 +196,7 @@ templates.env.globals["cert_source"] = report.cert_source
 templates.env.globals["tls_finding"] = report.tls_finding
 templates.env.globals["questionnaire"] = questionnaire
 templates.env.globals["minutes"] = minutes
+templates.env.globals["progress"] = progress
 
 #: Only this app's own files: no third-party scripts, styles, fonts or
 #: frames, no inline script or style, and no embedding in other sites.
@@ -231,10 +274,12 @@ def parse_domain(text: str) -> Target:
     return Target(host, 443)
 
 
-def default_scan(target: Target, address: str) -> dict[str, Any]:
+def default_scan(target: Target, address: str, step: Step) -> dict[str, Any]:
     openssl = os.environ.get("PQC_READY_OPENSSL", "openssl")
     started = datetime.now(UTC)
-    result = scan_tls(target, openssl=openssl, timeout=10.0, address=address)
+    result = scan_tls(
+        target, openssl=openssl, timeout=10.0, address=address, on_step=step
+    )
     header = {
         "pqc-ready": __version__,
         "OpenSSL": result.probe.openssl_version,

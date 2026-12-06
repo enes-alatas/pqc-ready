@@ -19,10 +19,21 @@
     <h1>Scanning</h1>
     <div class="ind"><span class="busy" role="progressbar" aria-label="Scanning"></span></div>
     {% if job.address %}
-    <p class="lead">Running real TLS handshakes with {{ job.address }}. This takes a few seconds; the page updates by itself.</p>
+    <p class="lead">Running real TLS handshakes with {{ job.address }}, one after another. The page updates by itself.</p>
     {% else %}
     <p class="lead">Looking up {{ job.target.host }}. The page updates by itself.</p>
     {% endif %}
+    {% set steps = progress(job) %}
+    {#- #status is the live region: screen readers hear one short line per
+        step, not the whole list again (#151). #}
+    {%- for step in steps %}{% if step.state == "now" %}
+    <p class="vh">Step {{ loop.index }} of {{ steps | length }}: {{ step.label | replace("`", "") }}</p>
+    {%- endif %}{% endfor %}
+    <ol class="steps" aria-hidden="true">
+      {%- for step in steps %}
+      <li class="{{ step.state }}"><i></i><span>{{ step.label | code }}</span></li>
+      {%- endfor %}
+    </ol>
   {% elif job.status == Status.DONE %}
     {% set s = job.result %}{% set r = s.tls[0] %}{% set strip = handshake_strip(r) %}
     {% if strip %}

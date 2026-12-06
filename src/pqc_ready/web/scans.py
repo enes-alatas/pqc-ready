@@ -41,7 +41,10 @@ log = logging.getLogger(__name__)
 type Resolve = Callable[[str], Sequence[str]]
 type Pick = Callable[[Sequence[str], int, float], str]
 """Choose the address to scan from the checked ones (``first_reachable``)."""
-type Scan = Callable[[Target, str], dict[str, Any]]
+type Step = Callable[[str], None]
+#: Scans ``target`` at ``address``, calling ``step`` with each name in
+#: ``cli.TLS_STEPS`` as that step starts.
+type Scan = Callable[[Target, str, Step], dict[str, Any]]
 """Probe and grade a target, connecting to the given address.
 
 It returns the scan as ``pqc_ready.cli.to_json`` builds it, the same data the
@@ -69,6 +72,12 @@ class Job:
     """Why the scan was refused or failed, for the visitor."""
     finished_at: float | None = None
     """When the job finished, on the scanner's clock."""
+    step: str | None = None
+    """The scan step running now (a name in ``cli.TLS_STEPS``), once the
+    address is picked. Set from the scan's thread."""
+
+    def set_step(self, name: str) -> None:
+        self.step = name
 
     @property
     def finished(self) -> bool:
@@ -235,7 +244,7 @@ class Scanner:
                     self._pick, addresses, job.target.port, self._connect_timeout
                 )
                 job.result = await asyncio.to_thread(
-                    self._scan, job.target, job.address
+                    self._scan, job.target, job.address, job.set_step
                 )
             except Exception:
                 # Any probe error ends this job, not the app. The visitor gets
