@@ -361,6 +361,15 @@ def main(argv: Sequence[str] | None = None, out: TextIO = sys.stdout) -> int:
         ssh_targets = [parse_target(t, 22) for t in args.ssh]
     except ValueError as exc:
         parser.error(str(exc))
+    for t in (*tls_targets, *ssh_targets):
+        # SNI and DNS carry A-labels (RFC 6066 §3). Python's own codec is
+        # IDNA 2003, which maps some names differently from browsers, and
+        # the CLI has no dependencies, so it asks for the A-label instead.
+        if not t.host.isascii():
+            parser.error(
+                f"{t.host!r} is not ASCII: enter an internationalized domain "
+                "name in its A-label form (xn--...), as DNS and TLS carry it"
+            )
 
     header = {"pqc-ready": __version__}
     try:

@@ -53,6 +53,18 @@ def test_bad_target_is_rejected(text: str) -> None:
         parse_target(text, 443)
 
 
+@pytest.mark.parametrize("flag", [[], ["--ssh"]])
+def test_non_ascii_host_asks_for_the_a_label(
+    flag: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as exc:
+        main(["scan", *flag, "bücher.test"], StringIO())
+    assert exc.value.code == 2
+    err = capsys.readouterr().err
+    assert "'bücher.test' is not ASCII" in err
+    assert "A-label form (xn--...)" in err
+
+
 def test_target_str_brackets_ipv6() -> None:
     assert str(Target("2001:db8::1", 443)) == "[2001:db8::1]:443"
 
