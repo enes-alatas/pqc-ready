@@ -457,7 +457,7 @@ def to_json(
                 "grade": str(s.graded.grade),
                 "basis": s.graded.basis,
                 "notes": notes(s.graded),
-                "completed": s.probe.completed,
+                "kexinit_seen": s.probe.completed,
                 "kex": list(s.probe.kex),
                 "pq_kex": s.probe.pq_kex,
                 "host_key_types": list(s.probe.host_key_types),

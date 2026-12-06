@@ -180,10 +180,15 @@ _SSH_WHY = {
         "current OpenSSH clients do not propose by default. So most clients "
         "still get classical key exchange. " + _HNDL
     ),
+    # We read the server's list; no key exchange ran (METHODOLOGY §2.2), so
+    # say "offers" and "will choose", never "uses" (#123).
     "Ready": (
-        "The server offers a hybrid post-quantum key exchange. SSH clients that "
-        "support it use it. Those sessions are protected against "
-        '"harvest now, decrypt later".'
+        "The server offers a hybrid post-quantum key exchange method that "
+        "current OpenSSH clients propose by default. In SSH the client picks "
+        "the first method on its own list that the server also offers "
+        "(RFC 4253 §7.1), so such a client will choose it, and those sessions "
+        'are protected against "harvest now, decrypt later". We read the '
+        "server's list of methods; we did not run a key exchange."
     ),
     "Classical only": (
         "The server offers none of the post-quantum key exchange methods we "

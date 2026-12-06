@@ -227,6 +227,9 @@ _GRADE_MEANS = {
     "Ready": "post-quantum key exchange is in use for clients that support it",
     "Hybrid partial": "the server accepts post-quantum key exchange but does not "
     "choose it, so most clients still get classical key exchange",
+    "SSH Ready": "the server offers a post-quantum hybrid key exchange method "
+    "that current OpenSSH clients propose by default, so such clients will "
+    "choose it (the scan read the server's list; it did not run a key exchange)",
     "SSH Hybrid partial": "the server offers post-quantum key exchange, but only "
     "methods current OpenSSH clients do not propose by default, so most clients "
     "still get classical key exchange",
@@ -306,7 +309,7 @@ def _q9(scan: Scan) -> list[str]:
         if parts:
             lines.append(f"TLS {r['endpoint']}: " + "; ".join(parts) + ".")
     for s in scan["ssh"]:
-        if not s["completed"]:
+        if not s["kexinit_seen"]:
             continue
         parts = []
         if s["pq_kex"]:
@@ -398,7 +401,7 @@ def _q17(scan: Scan) -> list[str]:
                 + ", ".join(s["pq_kex"])
                 + "."
             )
-        elif s["completed"]:
+        elif s["kexinit_seen"]:
             lines.append(
                 f"SSH {s['endpoint']}: none of the PQ/T hybrid methods we test "
                 "is offered."
@@ -434,8 +437,10 @@ def _q21(scan: Scan) -> list[str]:
     ]
     if lines:
         lines.append(
-            "Only endpoints graded Ready are described as having post-quantum "
-            "key exchange in use."
+            # SSH Ready rests on the server's list, not a key exchange (#123).
+            "Only TLS endpoints graded Ready are described as having "
+            "post-quantum key exchange in use. SSH endpoints are described by "
+            "what the server offers."
         )
     return lines
 

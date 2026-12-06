@@ -258,3 +258,17 @@ def test_q17_does_not_claim_a_choice_it_did_not_see(t1: dict[str, Any]) -> None:
         "SecP256r1MLKEM768. Our browser-like handshake did not show which group "
         "the server picks, so we could not observe what a browser gets."
     ]
+
+
+def test_ssh_ready_is_not_described_as_in_use() -> None:
+    # Q21 for SSH: what the server offers, not a session we saw (#123).
+    a = answers(scan([], [ssh("Ready", pq_kex=["mlkem768x25519-sha256"])]))
+    [line, closing] = a["Q21"]["answer"]
+    assert line.startswith("SSH git.example.test:22: Ready, meaning the server offers")
+    assert "will choose it" in line
+    assert "in use" not in line
+    assert closing == (
+        "Only TLS endpoints graded Ready are described as having post-quantum "
+        "key exchange in use. SSH endpoints are described by what the server "
+        "offers."
+    )
