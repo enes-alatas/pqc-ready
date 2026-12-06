@@ -724,6 +724,9 @@ def test_downloads_are_the_report_and_the_json_of_the_same_scan() -> None:
         js = c.get(f"{url}.json")
     assert md.status_code == 200
     assert md.headers["content-type"] == "text/markdown; charset=utf-8"
+    # The download links to the methodology this app serves (#121).
+    assert "](http://testserver/methodology" in md.text
+    assert "blob/main/docs" not in md.text
     assert md.headers["content-disposition"] == (
         'attachment; filename="pqc-ready-www.example.test.md"'
     )
@@ -733,7 +736,7 @@ def test_downloads_are_the_report_and_the_json_of_the_same_scan() -> None:
     data = js.json()
     assert data["tls"][0]["grade"] == "Hybrid partial"
     assert data["ownership_verified"] is False
-    assert md.text == report.render(data)
+    assert md.text == report.render(data, docs_url="http://testserver")
 
 
 def test_downloads_of_unfinished_or_unknown_scans_are_404(fake: FakeScan) -> None:
@@ -795,7 +798,7 @@ def test_questionnaire_shows_the_draft_answers_of_the_report() -> None:
     # The source, its licence, and our notes on coverage.
     assert questionnaire.SOURCE in qs
     assert f'href="{questionnaire.SOURCE_URL}"' in qs
-    assert "docs/QUESTIONNAIRE.md" in qs
+    assert 'href="/questionnaire"' in qs
     # The page and the .md draft the same answers.
     for e in partly:
         assert f"### {e['id']}. {e['question']}" in md
@@ -854,7 +857,7 @@ def test_finding_card_shows_the_three_handshakes() -> None:
     assert "Result did not complete: &lt;b&gt;reset&lt;/b&gt;" in re.sub(
         r"<[^>]+>", "", body
     )
-    assert "METHODOLOGY.md#21-tls-https-and-other-tls-services" in body
+    assert "/methodology#21-tls-https-and-other-tls-services" in body
 
 
 def test_pure_mlkem_is_shown_as_information() -> None:

@@ -153,7 +153,7 @@
       <p><span class="k">We offered</span> <code>{{ r.t3_baseline.offered }}</code></p>
       <p><span class="k">Result</span> {{ result(r.t3_baseline) }}</p>
     </div>
-    <p class="src">A <code>*</code> marks a group we sent a key share for. How we test: <a href="https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md#21-tls-https-and-other-tls-services">METHODOLOGY §2.1</a>.</p>
+    <p class="src">A <code>*</code> marks a group we sent a key share for. How we test: <a href="/methodology#21-tls-https-and-other-tls-services">METHODOLOGY §2.1</a>.</p>
   </details>
 </section>
 <section class="finding">
@@ -164,7 +164,7 @@
   {% set source = cert_source(r) %}
   {% if r.certificates or source %}
   <h2>Certificates</h2>
-  <p class="muted small">Information only: certificates do not change the grade (<a href="https://github.com/enes-alatas/pqc-ready/blob/main/docs/METHODOLOGY.md#23-certificates">why</a>).</p>
+  <p class="muted small">Information only: certificates do not change the grade (<a href="/methodology#23-certificates">why</a>).</p>
   {% if source %}<p>{{ source }}</p>{% endif %}
   {% if r.certificates %}
   <div class="tbl"><table>
@@ -206,7 +206,7 @@
     <p class="intro">Answer these from your own records.</p>
     <ol class="rest">{% for e in rest %}<li><span class="id">{{ e.id }}</span><span class="qt">{{ e.question }}</span></li>{% endfor %}</ol>
   </details>
-  <p class="src">{{ questionnaire.SOURCE }} <a href="https://github.com/enes-alatas/pqc-ready/blob/main/docs/QUESTIONNAIRE.md">How we chose what to answer</a>.</p>
+  <p class="src">{{ questionnaire.SOURCE }} <a href="/questionnaire">How we chose what to answer</a>.</p>
 </section>
 {% endif %}
 {% endblock %}

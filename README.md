@@ -78,9 +78,10 @@ uv run --extra web uvicorn pqc_ready.web:app   # http://127.0.0.1:8000
 
 To run it on a server behind HTTPS, see [docs/DEPLOY.md](docs/DEPLOY.md).
 
-Still missing before a public launch: the app's links to the methodology and
-the questionnaire point into this repository, which is private for now, so a
-public visitor gets a 404
+The app serves the methodology and the questionnaire notes itself, at
+`/methodology` and `/questionnaire`, and its reports link there. Still
+missing before a public launch: links to outside sources should point to
+fixed versions, not to branches that change
 ([#121](https://github.com/enes-alatas/pqc-ready/issues/121)).
 
 ## Roadmap
@@ -89,8 +90,8 @@ public visitor gets a 404
 2. Done: CLI scanner (TLS, SSH, certificate probes) with tests for each probe
 3. Done: report in Markdown and JSON, with suggested questionnaire answers
 4. Web app: TLS and certificate scans, a visual report, Markdown and JSON
-   downloads, and a deploy kit all work. Before a public launch, its links to
-   the methodology must work outside this private repository
+   downloads, and a deploy kit all work. Before a public launch, source links
+   must point to fixed versions
    ([#121](https://github.com/enes-alatas/pqc-ready/issues/121)). A
    printable PDF only if users ask for it.
 

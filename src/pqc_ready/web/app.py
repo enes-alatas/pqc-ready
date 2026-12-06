@@ -28,6 +28,7 @@ from pqc_ready import __version__, questionnaire, report
 from pqc_ready.cli import Target, parse_target, scan_tls, to_json
 from pqc_ready.grading import Grade
 from pqc_ready.probes.tls import PQ_GROUPS, is_ip
+from pqc_ready.web import docs
 from pqc_ready.web.scans import Busy, Job, Scanner, Status, TooMany
 
 log = logging.getLogger(__name__)
@@ -340,12 +341,20 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
             "cache-control": "no-store",
         }
 
+    def doc_route(name: str) -> Route:
+        async def endpoint(request: Request) -> Response:
+            return templates.TemplateResponse(
+                request, "doc.html", {"page": docs.page(name)}
+            )
+
+        return Route(docs.PAGES[name], endpoint)
+
     async def markdown(request: Request) -> Response:
         job = scans.get(request.path_params["job_id"])
         if job is None or job.result is None:
             return not_found(request)
         return Response(
-            report.render(job.result),
+            report.render(job.result, docs_url=str(request.base_url).rstrip("/")),
             media_type="text/markdown; charset=utf-8",
             headers=download_name(job, "md"),
         )
@@ -376,6 +385,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
 
     starlette = Starlette(
         routes=[
+            *(doc_route(name) for name in docs.PAGES),
             Route("/", start),
             Route("/healthz", healthz),
             Route("/scan", submit, methods=["POST"]),

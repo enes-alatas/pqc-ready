@@ -234,8 +234,18 @@ _CERT_FIX = {
 }
 
 
-def render(scan: Mapping[str, Any]) -> str:
-    """The Markdown report for one scan (the dict from ``cli.to_json``)."""
+def render(scan: Mapping[str, Any], *, docs_url: str | None = None) -> str:
+    """The Markdown report for one scan (the dict from ``cli.to_json``).
+
+    ``docs_url`` is the web app's address. When it is set, the report links
+    to the methodology and questionnaire pages the app serves, so the links
+    work while the repository is private (#121). The CLI leaves it unset.
+    """
+    methodology_url = METHODOLOGY_URL
+    questionnaire_url = _QUESTIONNAIRE_URL
+    if docs_url is not None:
+        methodology_url = f"{docs_url}/methodology"
+        questionnaire_url = f"{docs_url}/questionnaire"
     out: list[str] = ["# Post-quantum readiness report", ""]
     tools = [f"pqc-ready {scan['pqc-ready']}"]
     tools += [f"{t} {scan[t]}" for t in ("OpenSSL", "OpenSSH") if t in scan]
@@ -250,7 +260,7 @@ def render(scan: Mapping[str, Any]) -> str:
         "How to read the TLS results: **T1** connects the way current browsers "
         "do, offering post-quantum and classical key exchange together. **T2** "
         "offers one post-quantum group at a time. **T3** offers only classical "
-        f"groups ([METHODOLOGY §2.1]({METHODOLOGY_URL}{_TLS_ANCHOR})).",
+        f"groups ([METHODOLOGY §2.1]({methodology_url}{_TLS_ANCHOR})).",
         "",
         "| Endpoint | Protocol | Grade |",
         "|---|---|---|",
@@ -262,24 +272,24 @@ def render(scan: Mapping[str, Any]) -> str:
         out += _tls_finding(r)
     for s in scan["ssh"]:
         out += _ssh_finding(s)
-    out += _questionnaire(scan)
+    out += _questionnaire(scan, questionnaire_url)
     out += [
         "## What this report does not cover",
         "",
         "Grades cover key exchange on the endpoints listed above, and nothing "
         "else. Internal systems, what sits behind a CDN, data at rest, your "
         "clients, and your migration plan are out of scope. See "
-        f"[METHODOLOGY §4]({METHODOLOGY_URL}#4-what-we-do-not-check).",
+        f"[METHODOLOGY §4]({methodology_url}#4-what-we-do-not-check).",
         "",
         "## Sources",
         "",
-        f"- How we test and grade: [METHODOLOGY]({METHODOLOGY_URL})",
+        f"- How we test and grade: [METHODOLOGY]({methodology_url})",
     ]
     out += [f"- {title}: {url}" for title, url in SOURCES]
     return "\n".join(out) + "\n"
 
 
-def _questionnaire(scan: Mapping[str, Any]) -> list[str]:
+def _questionnaire(scan: Mapping[str, Any], questionnaire_url: str) -> list[str]:
     """Draft answers to the vendor questions (docs/QUESTIONNAIRE.md)."""
     entries = questionnaire.build(scan)
     out = [
@@ -291,7 +301,7 @@ def _questionnaire(scan: Mapping[str, Any]) -> list[str]:
         "on the endpoints above, at the time above. Review them before you send "
         "them. Questions a scan cannot answer are listed after the drafts, with "
         "no suggested wording. "
-        f"[How we chose what to answer]({_QUESTIONNAIRE_URL}).",
+        f"[How we chose what to answer]({questionnaire_url}).",
         "",
     ]
     for e in entries:

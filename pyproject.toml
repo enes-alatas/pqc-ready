@@ -15,6 +15,8 @@ pqc-ready = "pqc_ready.cli:main"
 web = [
     "idna>=3.21",
     "jinja2>=3.1.6",
+    "linkify-it-py>=2",
+    "markdown-it-py>=4",
     "markupsafe>=3.0.4",
     "python-multipart>=0.0.34",
     "starlette>=1.10.0",
@@ -27,6 +29,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pqc_ready"]
+
+# The web app serves these as /methodology and /questionnaire (#121).
+[tool.hatch.build.targets.wheel.force-include]
+"docs/METHODOLOGY.md" = "pqc_ready/docs/METHODOLOGY.md"
+"docs/QUESTIONNAIRE.md" = "pqc_ready/docs/QUESTIONNAIRE.md"
 
 [tool.ruff]
 line-length = 88

@@ -296,3 +296,30 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 @media (max-width: 600px) {
   .card .hs .k { display: block; min-width: 0; }
 }
+
+/* /methodology and /questionnaire: docs/*.md rendered as a page. */
+.doc { max-width: 760px; margin: 0 auto; padding: 48px 0 0; overflow-wrap: anywhere; }
+.doc h1 { font-size: 34px; font-weight: 450; letter-spacing: -.03em; line-height: 1.15; margin: 0 0 24px; }
+.doc h2 { font-size: 22px; font-weight: 500; letter-spacing: -.02em; margin: 48px 0 12px; }
+.doc h3 { font-size: 17px; font-weight: 500; margin: 32px 0 8px; }
+.doc h2, .doc h3 { scroll-margin-top: 16px; }
+.doc p, .doc li { color: var(--tx-2); }
+.doc strong { color: var(--tx); font-weight: 500; }
+.doc ul { list-style: disc; padding-left: 22px; }
+.doc ol { list-style: decimal; padding-left: 22px; }
+.doc li + li { margin-top: 4px; }
+.doc code { font-family: var(--mono); font-size: 13px; color: var(--tx); }
+.doc pre { background: var(--s1); border: 1px solid var(--line); border-radius: 8px;
+  padding: 14px 16px; overflow-x: auto; }
+.doc hr { border: 0; border-top: 1px solid var(--line); margin: 32px 0; }
+.doc blockquote { margin: 16px 0; padding-left: 16px; border-left: 2px solid var(--line-2); }
+.doc table { display: block; overflow-x: auto; border-collapse: collapse; font-size: 14px; margin: 16px 0; }
+.doc th, .doc td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; vertical-align: top; }
+.doc th { color: var(--tx); font-weight: 500; }
+.doc td { color: var(--tx-2); }
+@media (max-width: 600px) {
+  .doc { padding: 32px 0 0; }
+  .doc h1 { font-size: 28px; }
+}
+@media (max-width: 808px) { .doc { margin: 0 24px; } }
+@media (max-width: 400px) { .doc { margin: 0 16px; } }
