@@ -249,6 +249,10 @@ class Scanner:
     def _forget_old(self) -> None:
         """Drop the oldest finished jobs beyond ``max_kept``."""
         excess = len(self._jobs) - self._max_kept
+        if excess <= 0:
+            # A negative slice would count from the end and drop reports
+            # while the store is still under its limit (#112).
+            return
         for job_id in [j.id for j in self._jobs.values() if j.finished][:excess]:
             job = self._jobs.pop(job_id)
             if self._latest.get(job.target) == job_id:

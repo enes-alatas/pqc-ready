@@ -1068,3 +1068,21 @@ def test_scans_the_first_address_that_accepts_tcp(fake: FakeScan) -> None:
         wait_for(c, url, "Hybrid partial")
     assert picked == [(answer, 443, 4)]
     assert fake.calls == [(Target("www.example.test", 443), "203.0.113.7")]
+
+
+def test_reports_are_kept_up_to_max_kept(fake: FakeScan) -> None:
+    # Below and at the limit nothing is dropped; above it, the oldest (#112).
+    fake.release.set()
+    scanner = Scanner(fake, resolve=resolver(), max_kept=10, per_client=100)
+    with client_for(scanner) as c:
+        urls = []
+        for i in range(11):
+            url = c.post("/scan", data={"domain": f"h{i}.example.test"}).headers[
+                "location"
+            ]
+            wait_for(c, url, "Hybrid partial")
+            urls.append(url)
+            kept = [c.get(u).status_code == 200 for u in urls]
+            if i < 10:
+                assert all(kept), f"{kept.count(False)} dropped at {i + 1} of 10"
+        assert kept == [False] + [True] * 10
