@@ -51,6 +51,11 @@ SOURCES: Sequence[tuple[str, str]] = (
         "RFC 10042: hybrid ML-KEM key exchange for SSH",
         "https://www.rfc-editor.org/rfc/rfc10042",
     ),
+    (
+        "draft-ietf-tls-mlkem: pure ML-KEM key agreement for TLS 1.3 "
+        "(approved, not yet an RFC)",
+        "https://datatracker.ietf.org/doc/draft-ietf-tls-mlkem/",
+    ),
 )
 
 _HNDL = (
@@ -97,8 +102,8 @@ _TLS_FIX = {
     ),
 }
 
-# Hybrid partial when the server refused X25519MLKEM768, the only hybrid in
-# T1 (METHODOLOGY §2.1): preferring is not enough, it has to be enabled.
+# Classical only, but T2 saw pure ML-KEM accepted (METHODOLOGY §3): say what
+# was observed, not "no post-quantum".
 _TLS_PURE_ONLY_WHY = (
     "The server can do post-quantum key exchange, but only pure ML-KEM "
     "({groups}), without a classical half. Current browsers offer only the "
@@ -106,6 +111,8 @@ _TLS_PURE_ONLY_WHY = (
     "exchange. " + _HNDL
 )
 
+# Hybrid partial when the server refused X25519MLKEM768, the only hybrid in
+# T1 (METHODOLOGY §2.1): preferring is not enough, it has to be enabled.
 _TLS_OTHER_HYBRID_WHY = (
     "The server can do post-quantum key exchange, but only with {groups}. "
     "Our browser-like test, like current Chrome and Firefox, offers "
