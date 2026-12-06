@@ -1,106 +1,89 @@
-# pqc-ready
+<h1 align="center">pqc-ready</h1>
 
-**Status: pre-alpha.** The CLI scanner and the web app both work (see
-[Usage](#usage) and [Web app](#web-app)).
+<p align="center">
+  <a href="https://github.com/enes-alatas/pqc-ready/actions/workflows/ci.yml"><img src="https://github.com/enes-alatas/pqc-ready/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-blue.svg" alt="License: Apache 2.0"></a>
+  <img src="https://img.shields.io/badge/status-pre--1.0-orange" alt="Status: pre-1.0">
+</p>
 
-pqc-ready checks how ready a vendor's public endpoints are for post-quantum
-cryptography, then writes a report that the vendor can share with the
-organisations and procurement teams that ask about it. You can think of it as
-"SSL Labs for post-quantum".
+<p align="center"><strong>How ready are your endpoints for post-quantum cryptography?</strong></p>
 
-## What it will do (v1)
+<p align="center">pqc-ready is a free, open-source scanner for TLS and SSH endpoints. Think SSL Labs for post-quantum key exchange, with shareable reports and suggested answers to security questionnaires.</p>
 
-- Probe **TLS** endpoints to see whether a hybrid post-quantum key exchange
-  (for example `X25519MLKEM768`) is offered.
-- Probe **SSH** endpoints to see whether a post-quantum key exchange
-  (`mlkem768x25519-sha256`, `sntrup761x25519-sha512`) is offered.
-- Report **certificate** signature algorithms and key sizes.
-- Grade each endpoint and explain each finding in plain language, along with
-  the fix.
-- Show a visual report on the website, with suggested answers to common
-  "are you PQ-ready?" questionnaire questions
-  ([docs/QUESTIONNAIRE.md](docs/QUESTIONNAIRE.md)), and downloads in Markdown
-  (for people and their agents) and JSON.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/METHODOLOGY.md">Methodology</a> ·
+  <a href="#lets-build-this-together">Contribute</a>
+</p>
 
-## Principles
+<p align="center">
+  <img src="https://github.com/enes-alatas/pqc-ready/blob/screenshots/pr-94/ready-desktop.png?raw=true" alt="Example TLS readiness report using synthetic test data">
+</p>
 
-- **Only what a browser sees.** TLS and certificate checks work on any
-  public domain, because they observe only what every visitor sees. SSH is
-  scanned only by the CLI, on hosts you run or are authorised to test. Reports say that
-  domain ownership was not verified
-  ([METHODOLOGY §5](docs/METHODOLOGY.md#5-who-we-scan)).
-- **Real probes, no guessing.** Every result comes from an actual handshake
-  made with OpenSSL 3.5+ or OpenSSH. If we could not observe something, the
-  report says so.
-- **Say what we don't check.** The methodology says which checks we run
-  ([docs/METHODOLOGY.md](docs/METHODOLOGY.md)). It also says
-  which ones we can't run from the outside.
+<p align="center"><em>Example web report using test data.</em></p>
 
-## Usage
+## Why pqc-ready?
 
-You need OpenSSL 3.5+ and, for SSH, OpenSSH 9.9+ (Debian 13 ships both).
+Quantum computing and advances in AI-assisted cryptanalysis make preparing for changes in cryptography increasingly important. We want a shared, open place to understand where we stand, identify gaps and work on readiness together.
 
-```sh
-uv run pqc-ready scan www.example.com api.example.com:8443
-uv run pqc-ready scan --ssh git.example.com          # only hosts you run
-uv run pqc-ready scan --json www.example.com > scan.json
-uv run pqc-ready scan --md www.example.com > report.md   # findings with fixes
-```
+## Quick start
 
-Or run it in a container, which includes OpenSSL 3.5 and OpenSSH 10.0 from
-Debian 13:
+Clone the repository and run from its root:
 
 ```sh
 docker build -t pqc-ready .
 docker run --rm pqc-ready scan www.example.com
-docker run --rm pqc-ready scan --md www.example.com > report.md
 ```
 
-Each endpoint gets one grade (Ready, Hybrid partial, Classical only,
-No hybrid (pure ML-KEM only), or Could not test) and a sentence that says which observation it came from.
-TLS endpoints also list the certificate chain, with flags for weak or
-post-quantum keys and signatures.
-
-## Web app
-
-The web app scans TLS and certificates on port 443 of any public domain or
-public IP address. It shows the grade, the handshakes we made, the
-certificate chain and the suggested questionnaire answers, with Markdown and
-JSON downloads. It does not scan SSH
-([METHODOLOGY §5](docs/METHODOLOGY.md#5-who-we-scan)). Scans wait in a queue,
-each client may run a limited number per hour, and a recent result for the
-same target is shown again for a short time instead of a new scan.
-
-Run it locally:
+Or use the CLI directly with Python, uv, OpenSSL 3.5+ and, for SSH, OpenSSH 9.9+:
 
 ```sh
-uv run --extra web uvicorn pqc_ready.web:app   # http://127.0.0.1:8000
+uv run pqc-ready scan www.example.com
+uv run pqc-ready scan --md www.example.com > report.md
+uv run pqc-ready scan --json www.example.com > scan.json
+uv run pqc-ready scan --ssh git.example.com
 ```
 
-To run it on a server behind HTTPS, see [docs/DEPLOY.md](docs/DEPLOY.md).
+Only scan SSH hosts you operate or are authorised to test.
 
-The app serves the methodology and the questionnaire notes itself, at
-`/methodology` and `/questionnaire`, and its reports link there. Still
-missing before a public launch: links to outside sources should point to
-fixed versions, not to branches that change
-([#121](https://github.com/enes-alatas/pqc-ready/issues/121)).
+**Prefer a web interface?** Start the local TLS scanner at http://127.0.0.1:8000:
 
-## Roadmap
+```sh
+uv run --extra web uvicorn pqc_ready.web:app
+```
 
-1. Done: methodology (what is checked, how it is graded, what is out of scope)
-2. Done: CLI scanner (TLS, SSH, certificate probes) with tests for each probe
-3. Done: report in Markdown and JSON, with suggested questionnaire answers
-4. Web app: TLS and certificate scans, a visual report, Markdown and JSON
-   downloads, and a deploy kit all work. Before a public launch, source links
-   must point to fixed versions
-   ([#121](https://github.com/enes-alatas/pqc-ready/issues/121)). A
-   printable PDF only if users ask for it.
+## What it checks
 
-## Contributing and security
+<div align="center">
+  <table>
+    <thead>
+      <tr><th align="center">Check</th><th align="left">What you get</th></tr>
+    </thead>
+    <tbody>
+      <tr><td align="center">TLS</td><td>Observed hybrid and pure ML-KEM key exchange negotiation</td></tr>
+      <tr><td align="center">SSH (CLI only)</td><td>Advertised post-quantum key exchange and host key algorithms</td></tr>
+      <tr><td align="center">Certificates</td><td>Public key types, sizes, signature algorithms and selected weakness flags</td></tr>
+      <tr><td align="center">Reports</td><td>Endpoint grades, observations, suggested fixes and questionnaire answers in Markdown and JSON</td></tr>
+    </tbody>
+  </table>
+</div>
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as
-described in [SECURITY.md](SECURITY.md).
+Endpoints receive a grade with its supporting observation, including a distinct **No hybrid (pure ML-KEM only)** grade when pure ML-KEM is observed but no tested hybrid is accepted.
 
-## License
+TLS probes use real OpenSSL handshakes; SSH probes read the server's advertised algorithms without completing key exchange. See the [methodology](docs/METHODOLOGY.md) for grading rules and references.
 
-Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+**Know the limits:** a scan is a snapshot of one address per endpoint, not an organisation-wide assessment or certification. It does not establish the readiness of internal services, origin servers, stored data or your clients. A Ready grade concerns key exchange, not authentication.
+
+## Let's build this together
+
+pqc-ready is **pre-1.0**, and contributions are welcome. You don't need to be a cryptographer to help. Try it on your endpoints, report incorrect or confusing results, contribute test cases, challenge the methodology, or help improve the documentation and reports.
+
+The goal is not just to build a scanner, but to help more people prepare for the cryptographic challenges of the AI and quantum era together.
+
+[Open an issue](https://github.com/enes-alatas/pqc-ready/issues/new/choose) · [Browse issues](https://github.com/enes-alatas/pqc-ready/issues) · [Contribution guide](CONTRIBUTING.md)
+
+## Documentation
+
+[Methodology](docs/METHODOLOGY.md) · [Questionnaires](docs/QUESTIONNAIRE.md) · [Deployment](docs/DEPLOY.md) · [Security policy](SECURITY.md)
+
+Licensed under [Apache 2.0](LICENSE).
