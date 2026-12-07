@@ -10,6 +10,7 @@ import ipaddress
 import re
 import subprocess
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field, replace
 from typing import Final
 
@@ -32,14 +33,15 @@ T1_GROUPS: Final = "*X25519MLKEM768:*X25519:secp256r1:secp384r1"
 #: speaks TLS at all, and it captures the certificate chain.
 T3_GROUPS: Final = "X25519:secp256r1:secp384r1:secp521r1:X448"
 
-#: The handshakes ``probe_tls`` makes, in order, by the name it passes to
-#: ``on_step``.
-STEPS: Final = (
-    "T1",
-    *(f"T2 {g}" for g in PQ_GROUPS),
-    *(f"T2 {g}" for g in PURE_MLKEM_GROUPS),
-    "T3",
-)
+#: The steps of ``probe_tls``, in order, by the name it passes to
+#: ``on_step``. "T2" is every group of PQ_GROUPS and PURE_MLKEM_GROUPS, each
+#: in its own handshake, all at the same time (#163).
+STEPS: Final = ("T1", "T2", "T3")
+
+#: T2's handshakes, run at the same time. Some servers never answer a
+#: ClientHello whose groups they don't support, so each of those handshakes
+#: waits out its timeout; together they wait once, not six times (#163).
+T2_GROUPS: Final = (*PQ_GROUPS, *PURE_MLKEM_GROUPS)
 
 MIN_OPENSSL: Final = (3, 5, 0)
 
@@ -57,6 +59,11 @@ _ERROR_RE: Final = re.compile(r":error:[0-9A-F]+:[^:]*:[^:]*:([^:\n]+)")
 _ALERT_RE: Final = re.compile(r"SSL alert number (\d+)")
 #: s_client prints this only when the server sent a CertificateRequest.
 _CERT_REQUEST_RE: Final = re.compile(r"^Requested Signature Algorithms:", re.MULTILINE)
+#: The alerts that mean "no shared parameters" (METHODOLOGY §2.1):
+#: handshake_failure and insufficient_security (RFC 8446 §4.1.1), and
+#: protocol_version, from a server that does not speak TLS 1.3 at all.
+REFUSAL_ALERTS: Final = frozenset({40, 70, 71})
+_ALERT_IN_ERROR_RE: Final = re.compile(r"\(TLS alert (\d+)\)")
 #: How long the check after the handshake waits for the server's alert.
 AFTER_HANDSHAKE_WAIT: Final = 5.0
 _VERSION_RE: Final = re.compile(r"^OpenSSL (\d+)\.(\d+)\.(\d+)")
@@ -262,6 +269,19 @@ def _refusal_after(h: Handshake, cmd: list[str], wait: float) -> Handshake:
     return replace(h, raw=raw)
 
 
+def refusal_alert(h: Handshake) -> bool:
+    """True if the handshake failed with one of ``REFUSAL_ALERTS``."""
+    alert = _ALERT_IN_ERROR_RE.search(h.error or "")
+    return alert is not None and int(alert[1]) in REFUSAL_ALERTS
+
+
+def _said_nothing(h: Handshake) -> bool:
+    """A T2 handshake that ended without an answer about key exchange, and
+    not by waiting out its timeout: a closed or failed connection, or an
+    alert that is not a refusal."""
+    return not h.completed and h.error != "timed out" and not refusal_alert(h)
+
+
 def is_ip(host: str) -> bool:
     try:
         ipaddress.ip_address(host)
@@ -318,20 +338,21 @@ def probe_tls(
 
     Any public domain may be scanned: these are the handshakes a browser
     makes (METHODOLOGY.md §5). ``on_step`` is called with each name in
-    ``STEPS`` as that handshake starts, so a caller can show progress.
+    ``STEPS`` as that step starts, so a caller can show progress.
     """
     version = require_openssl(openssl)
 
+    def step(name: str) -> None:
+        if on_step is not None:
+            on_step(name)
+
     def run(
-        step: str,
         groups: str,
         *,
         showcerts: bool = False,
         tls13_only: bool = False,
         check_after: bool = False,
     ) -> Handshake:
-        if on_step is not None:
-            on_step(step)
         return handshake(
             host,
             port,
@@ -348,10 +369,33 @@ def probe_tls(
     # only) still shows its certificate there (#118).
     # T1 and T3 also check for a refusal after the handshake (#116); the
     # report's note comes from them. The order is STEPS.
-    preferred = run("T1", T1_GROUPS, showcerts=True, check_after=True)
-    supported = {g: run(f"T2 {g}", g, tls13_only=True) for g in PQ_GROUPS}
-    pure = {g: run(f"T2 {g}", g, tls13_only=True) for g in PURE_MLKEM_GROUPS}
-    baseline = run("T3", T3_GROUPS, showcerts=True, check_after=True)
+    step("T1")
+    preferred = run(T1_GROUPS, showcerts=True, check_after=True)
+    step("T2")
+    # Each group is still its own handshake and its own s_client process,
+    # with the same timeout; only the waiting overlaps.
+    with ThreadPoolExecutor(max_workers=len(T2_GROUPS)) as pool:
+        t2 = dict(
+            zip(
+                T2_GROUPS,
+                pool.map(lambda g: run(g, tls13_only=True), T2_GROUPS),
+                strict=True,
+            )
+        )
+    # A server that allows fewer connections per client than T2 makes at
+    # once closes the extra ones, and those say nothing. Each of them is
+    # made again on its own, as before #163, so such a server gets the
+    # same results as one-after-another handshakes would give. A timeout is
+    # not made again: that is the silent server the parallel run is for.
+    for g, h in t2.items():
+        if _said_nothing(h):
+            again = run(g, tls13_only=True)
+            raw = f"{h.raw}\n--- made again on its own (#163) ---\n{again.raw}"
+            t2[g] = replace(again, raw=raw)
+    supported = {g: t2[g] for g in PQ_GROUPS}
+    pure = {g: t2[g] for g in PURE_MLKEM_GROUPS}
+    step("T3")
+    baseline = run(T3_GROUPS, showcerts=True, check_after=True)
     return TlsProbe(
         host=host,
         port=port,

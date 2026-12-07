@@ -167,6 +167,66 @@ def delay_relay() -> Iterator[RelayFactory]:
         listener.close()
 
 
+type CapFactory = Callable[[int, int], int]
+
+
+@pytest.fixture
+def capped_relay() -> Iterator[CapFactory]:
+    """A TCP relay on 127.0.0.1 that lets at most ``cap`` connections through
+    at once, and closes any extra one as soon as it connects. Some servers
+    and firewalls limit connections per client like this (#163)."""
+    servers: list[socket.socket] = []
+
+    def pump(src: socket.socket, dst: socket.socket, done: Callable[[], None]) -> None:
+        with src, dst:
+            try:
+                while data := src.recv(65536):
+                    dst.sendall(data)
+                dst.shutdown(socket.SHUT_WR)
+            except OSError:
+                pass
+        done()
+
+    def serve(listener: socket.socket, upstream: int, cap: int) -> None:
+        slots = threading.Semaphore(cap)
+        while True:
+            try:
+                client, _ = listener.accept()
+            except OSError:
+                return  # closed at teardown
+            if not slots.acquire(blocking=False):
+                client.close()
+                continue
+            server = socket.create_connection(("127.0.0.1", upstream))
+            left = [2]
+            lock = threading.Lock()
+
+            def done(left: list[int] = left, lock: threading.Lock = lock) -> None:
+                with lock:
+                    left[0] -= 1
+                    if left[0] == 0:
+                        slots.release()
+
+            for a, b in ((client, server), (server, client)):
+                threading.Thread(
+                    target=pump, args=(a.dup(), b.dup(), done), daemon=True
+                ).start()
+            client.close()
+            server.close()
+
+    def start(upstream: int, cap: int) -> int:
+        listener = socket.create_server(("127.0.0.1", 0))
+        servers.append(listener)
+        threading.Thread(
+            target=serve, args=(listener, upstream, cap), daemon=True
+        ).start()
+        return int(listener.getsockname()[1])
+
+    yield start
+    for listener in servers:
+        listener.close()
+
+
 # --- SSH --------------------------------------------------------------------
 
 SSH = os.environ.get("PQC_READY_SSH", "ssh")

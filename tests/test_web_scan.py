@@ -349,9 +349,7 @@ def test_each_unfinished_step_shows_its_indicator_and_what_is_happening(
         assert "busy" not in page
 
         looked_up.set()
-        page = wait_for(
-            c, first, "Running real TLS handshakes with 203.0.113.7, one after another."
-        )
+        page = wait_for(c, first, "Running real TLS handshakes with 203.0.113.7.")
         assert 'class="busy" role="progressbar"' in page
         assert "Looking up" not in page
         fake.release.set()
@@ -1170,7 +1168,7 @@ def test_running_page_lists_the_real_steps_done_now_and_to_come() -> None:
     go = threading.Event()
 
     def scan(target: Target, address: str, step: Step) -> dict[str, Any]:
-        for name in ("T1", "T2 X25519MLKEM768", "T2 SecP256r1MLKEM768"):
+        for name in ("T1", "T2"):
             step(name)
         reached.set()
         go.wait(10)
@@ -1184,12 +1182,7 @@ def test_running_page_lists_the_real_steps_done_now_and_to_come() -> None:
         assert [(state, re.sub(r"<[^>]+>", "", text)) for state, text in steps] == [
             ("done", "Find the address of www.example.test"),
             ("done", "Connect the way a browser does"),
-            ("done", "Try post-quantum group 1 of 6: X25519MLKEM768"),
-            ("now", "Try post-quantum group 2 of 6: SecP256r1MLKEM768"),
-            ("todo", "Try post-quantum group 3 of 6: SecP384r1MLKEM1024"),
-            ("todo", "Try post-quantum group 4 of 6: MLKEM512"),
-            ("todo", "Try post-quantum group 5 of 6: MLKEM768"),
-            ("todo", "Try post-quantum group 6 of 6: MLKEM1024"),
+            ("now", "Try 6 post-quantum groups, each on its own, at the same time"),
             ("todo", "Connect with classical encryption only"),
             ("todo", "Read the certificates"),
         ]
@@ -1198,15 +1191,12 @@ def test_running_page_lists_the_real_steps_done_now_and_to_come() -> None:
         assert '<ol class="steps" aria-hidden="true">' in page
         live = re.findall(r'<p class="vh">(Step [^<]*)</p>', page)
         assert live == [
-            "Step 4 of 10: Try post-quantum group 2 of 6: SecP256r1MLKEM768"
+            "Step 3 of 5: Try 6 post-quantum groups, each on its own, at the same time"
         ]
         go.set()
         wait_for(c, url, "Ready")
 
 
 def test_cli_steps_are_the_probe_order_then_certificates() -> None:
-    from pqc_ready.probes.tls import PQ_GROUPS, PURE_MLKEM_GROUPS
-
-    groups = (*PQ_GROUPS, *PURE_MLKEM_GROUPS)
-    expected = ("T1", *(f"T2 {g}" for g in groups), "T3", "certificates")
-    assert expected == TLS_STEPS
+    # #163: T2's handshakes run at the same time, so T2 is one step.
+    assert TLS_STEPS == ("T1", "T2", "T3", "certificates")

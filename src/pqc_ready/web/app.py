@@ -127,15 +127,14 @@ def _step_label(name: str) -> str:
     match name:
         case "T1":
             return "Connect the way a browser does"
+        case "T2":
+            n = len(PQ_GROUPS) + len(PURE_MLKEM_GROUPS)
+            return f"Try {n} post-quantum groups, each on its own, at the same time"
         case "T3":
             return "Connect with classical encryption only"
         case "certificates":
             return "Read the certificates"
-    group = name.removeprefix("T2 ")
-    groups = [*PQ_GROUPS, *PURE_MLKEM_GROUPS]
-    return (
-        f"Try post-quantum group {groups.index(group) + 1} of {len(groups)}: `{group}`"
-    )
+    raise ValueError(name)
 
 
 def progress(job: Job) -> list[ProgressStep]:
