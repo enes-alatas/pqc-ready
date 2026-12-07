@@ -164,7 +164,7 @@ post-quantum hybrid key exchange?
 
 | Probe | What the client offers | What it tells us |
 |---|---|---|
-| T1 *preferred* | `X25519MLKEM768` and `X25519`, with a key share for each, PQ listed first. It also lists `secp256r1` and `secp384r1` without key shares. This is the same shape that current Chrome and Firefox send.¹ | Which group the server **picks** when a modern client offers both. |
+| T1 *preferred* | `X25519MLKEM768` and `X25519`, with a key share for each, PQ listed first. It also lists `secp256r1` and `secp384r1` without key shares. This is what current Chrome sends.¹ Firefox's release builds offer the same hybrid, but also send a `secp256r1` key share and list `secp521r1`.² | Which group the server **picks** when a modern client offers both. |
 | T2 *supported* | Each PQ group on its own, over TLS 1.3 only: `X25519MLKEM768`, `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`. Then each pure ML-KEM group the same way: `MLKEM512`, `MLKEM768`, `MLKEM1024`. | Whether the server **can** do PQ key exchange at all, and which groups. Pure ML-KEM is information only ([§3](#3-grades)). |
 | T3 *baseline* | Only classical groups. | That the endpoint speaks TLS at all, its TLS version, and its certificate ([§2.3](#23-certificates)). A server that accepts only post-quantum groups refuses T3; then the certificate comes from T1. |
 
@@ -174,6 +174,19 @@ list its certificate's curve
 Listing these two curves lets such a server answer T1 the way it answers a
 browser. They carry no key share, so a TLS 1.3 server that prefers them has
 to ask for one, which is also what a browser sees.
+
+² Chromium's default group list
+([`net/ssl/ssl_config_service.cc`](https://github.com/chromium/chromium/blob/b96282038703bd31c9f975b4b527a66ffd8961e5/net/ssl/ssl_config_service.cc#L23-L28))
+and Firefox's
+([`nsNSSIOLayer.cpp`](https://github.com/mozilla-firefox/firefox/blob/cc91db0afaaa6f5652d875a89d2b8f551ae2b1bb/security/manager/ssl/nsNSSIOLayer.cpp#L1592-L1631)),
+as of December 2026. The extra `secp256r1` key share only saves a round
+trip: a server that prefers P-256 picks a classical group either way. The
+extra `secp521r1` matters only on a server that ranks P-521 above
+`X25519MLKEM768`. Such a server would give Firefox P-521 while T1, which
+follows Chrome, gets the hybrid. Firefox Nightly sends `secp384r1` and
+`X25519` key shares instead
+([`security.tls.client_hello.send_p384_keyshare`](https://github.com/mozilla-firefox/firefox/blob/cc91db0afaaa6f5652d875a89d2b8f551ae2b1bb/modules/libpref/init/StaticPrefList.yaml#L20020-L20023)
+is on only in Nightly builds).
 
 The hybrid groups are defined in
 [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024)
