@@ -441,3 +441,4 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
   .chart.by-week .col .x, .chart.by-month .col .x { display: none; }
   .chart.by-week .col:nth-child(4n+1) .x, .chart.by-month .col:nth-child(4n+1) .x { display: block; }
 }
+.lead.addr-sum { font-size: 14px; margin-top: 6px; }

@@ -93,11 +93,11 @@ def tls_server(ec_cert: tuple[Path, Path]) -> Iterator[ServerFactory]:
     cert, key = ec_cert
     procs: list[subprocess.Popen[bytes]] = []
 
-    def start(*args: str) -> int:
-        port = free_port()
+    def start(*args: str, host: str = "127.0.0.1", port: int | None = None) -> int:
+        port = port or free_port()
         proc = subprocess.Popen(
             [
-                OPENSSL, "s_server", "-accept", f"127.0.0.1:{port}",
+                OPENSSL, "s_server", "-accept", f"{host}:{port}",
                 "-cert", cert, "-key", key, "-www", "-quiet", *args,
             ],
             stdout=subprocess.DEVNULL,
@@ -107,7 +107,7 @@ def tls_server(ec_cert: tuple[Path, Path]) -> Iterator[ServerFactory]:
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
             try:
-                socket.create_connection(("127.0.0.1", port), timeout=0.2).close()
+                socket.create_connection((host, port), timeout=0.2).close()
             except OSError:
                 time.sleep(0.05)
             else:

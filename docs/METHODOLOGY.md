@@ -140,19 +140,40 @@ An **endpoint** is one host name plus one port, for example
 `www.example.com:443` or `git.example.com:22`. Who can scan what is in
 [§5](#5-who-we-scan).
 
-**One address per endpoint.** We look up the host name once. If it has
-several addresses, we try them in the order the resolver returns them and
-pick the first that accepts a TCP connection, much as a client falls back
-from one address to the next. That test connection is closed at once, before
-any data is sent. We try at most the first four addresses, and they share
-one probe timeout, so a name with many unreachable addresses cannot stall
-the scan. If no address accepts, we use the first, and the probes
-record why it failed ("Could not test"). Every probe of that endpoint then
-goes to the address we picked. The TLS probes send the host name as SNI.
-If each probe looked the name up again, a name with several addresses could
-send one probe to an upgraded server and the next to an old one, and the
-grade would describe a server that doesn't exist. The report names the
-address we scanned.
+**Every address of a TLS endpoint.** We look up the host name once. A
+name can have several addresses (IPv4 and IPv6, or several servers behind
+one name), and a visitor can land on any of them, so a TLS scan tests each
+one, up to the first eight in the order the resolver returns them. First
+we check which of them accept a TCP connection, all at once; that test
+connection is closed before any data is sent, so it takes at most one
+probe timeout however many addresses fail. Every address that accepts gets
+its own full set of probes, all sent to that address, with the host name
+as SNI. An address that does not accept is listed as "Could not test",
+with the reason we saw: it refused the connection, it did not answer in
+time, or the scanner had no network route to it. The last one is often
+on the scanner's side (a scanner without IPv6 cannot reach any IPv6
+address), so we say so and do not call it a refusal. If none accepts, we
+probe the first anyway, and its probes record why it failed.
+
+The endpoint's grade is the **weakest** grade among its addresses, because
+the visitor who lands on that server gets that key exchange. "Could not
+test" is not a grade, so an address that could not be tested does not
+lower it; the report says how many could not be tested. When the
+addresses disagree, the report shows each address with its grade, gives
+the details of the weakest one, and says to fix that server first. A tie
+goes to the address the resolver listed first.
+
+We look the name up only once: if each probe looked it up again, a name
+with several addresses could send one probe to an upgraded server and the
+next to an old one, and the grade would describe a server that doesn't
+exist.
+
+**One address per SSH endpoint.** For SSH we try the addresses in the
+order the resolver returns them and pick the first that accepts a TCP
+connection, much as a client falls back from one address to the next. We
+try at most the first four, sharing one probe timeout. If no address
+accepts, we use the first, and the probe records why it failed. The report
+names the address we scanned.
 
 ### 2.1 TLS (HTTPS and other TLS services)
 
@@ -369,11 +390,11 @@ We want this list to be as visible as the grades. A clean report does
   obsolete `X25519Kyber768Draft00` TLS group. We cannot observe these, so
   we do not report them. An endpoint that offers only such an algorithm is
   graded on what we can observe.
-- **Other addresses, or other servers behind one address.** A name can
-  have several addresses, and a load balancer, CDN or anycast address can
-  hide many servers. We scan one address of each endpoint
-  ([§2](#2-what-we-scan)), so servers that are configured differently may
-  give a different result.
+- **Other servers behind one address, and addresses past the limit.** A
+  load balancer, CDN or anycast address can hide many servers behind one
+  address, and we see only the one that answers us. For TLS we scan up to
+  eight addresses of a name; for SSH, one ([§2](#2-what-we-scan)). Servers
+  we did not reach may be configured differently.
 - **Anything at a different time.** A scan is a snapshot with a timestamp.
   Configurations change.
 

@@ -12,7 +12,7 @@ from conftest import (
     needs_openssl,
 )
 
-from pqc_ready.grading import Grade, grade_ssh, grade_tls
+from pqc_ready.grading import Grade, grade_ssh, grade_tls, weakest
 from pqc_ready.probes.ssh import SshProbe, probe_ssh
 from pqc_ready.probes.tls import PQ_GROUPS, Handshake, TlsProbe, probe_tls
 
@@ -340,3 +340,18 @@ def test_grade_labels_match_the_methodology() -> None:
         "No hybrid (pure ML-KEM only)",
         "Could not test",
     ]
+
+
+@pytest.mark.parametrize(
+    ("grades", "index"),
+    [
+        ([Grade.READY, Grade.CLASSICAL_ONLY, Grade.HYBRID_PARTIAL], 1),
+        ([Grade.READY, Grade.READY], 0),  # a tie goes to the first
+        ([Grade.COULD_NOT_TEST, Grade.READY], 1),  # no grade is skipped
+        ([Grade.READY, Grade.NO_HYBRID, Grade.CLASSICAL_ONLY], 1),  # same rank
+        ([Grade.COULD_NOT_TEST], None),
+        ([], None),
+    ],
+)
+def test_weakest(grades: list[Grade], index: int | None) -> None:
+    assert weakest(grades) == index

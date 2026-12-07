@@ -8,9 +8,9 @@ jobs are kept up to ``max_kept``, oldest dropped first, so memory stays
 bounded.
 
 Every scan first resolves the name once and refuses non-public addresses
-(METHODOLOGY.md §5, ``pqc_ready.address``), then picks the first checked
-address that accepts TCP and sends every probe there, with SNI set to the
-name. A lookup that outlives its time limit
+(METHODOLOGY.md §5, ``pqc_ready.address``), then scans the checked
+addresses (up to ``cli.MAX_ADDRESSES``), with SNI set to the name (#183).
+A lookup that outlives its time limit
 still holds its scan slot until it returns, so at most ``max_running``
 lookup or probe threads exist at any time.
 
@@ -34,18 +34,16 @@ from enum import StrEnum
 from typing import Any
 
 from pqc_ready.address import NotPublicError, resolve_public
-from pqc_ready.cli import Target, first_reachable
+from pqc_ready.cli import Target
 
 log = logging.getLogger(__name__)
 
 type Resolve = Callable[[str], Sequence[str]]
-type Pick = Callable[[Sequence[str], int, float], str]
-"""Choose the address to scan from the checked ones (``first_reachable``)."""
 type Step = Callable[[str], None]
-#: Scans ``target`` at ``address``, calling ``step`` with each name in
+#: Scans ``target`` at ``addresses``, calling ``step`` with each name in
 #: ``cli.TLS_STEPS`` as that step starts.
-type Scan = Callable[[Target, str, Step], dict[str, Any]]
-"""Probe and grade a target, connecting to the given address.
+type Scan = Callable[[Target, Sequence[str], Step], dict[str, Any]]
+"""Probe and grade a target, connecting only to the given addresses.
 
 It returns the scan as ``pqc_ready.cli.to_json`` builds it, the same data the
 CLI's ``--json`` prints, so the page and the downloads come from one source.
@@ -66,7 +64,8 @@ class Job:
     target: Target
     status: Status = Status.WAITING
     submitted: float = field(default_factory=time.time)
-    address: str | None = None
+    addresses: list[str] | None = None
+    """The checked addresses the scan connects to, once resolved."""
     result: dict[str, Any] | None = None
     reason: str | None = None
     """Why the scan was refused or failed, for the visitor."""
@@ -76,7 +75,7 @@ class Job:
     """When the job left the queue and started, on the scanner's clock."""
     step: str | None = None
     """The scan step running now (a name in ``cli.TLS_STEPS``), once the
-    address is picked. Set from the scan's thread."""
+    name is resolved. Set from the scan's thread."""
 
     def set_step(self, name: str) -> None:
         self.step = name
@@ -117,8 +116,6 @@ class Scanner:
         scan: Scan,
         *,
         resolve: Resolve = resolve_public,
-        pick: Pick = first_reachable,
-        connect_timeout: float = 10.0,
         max_running: int = 4,
         max_waiting: int = 100,
         max_kept: int = 1000,
@@ -131,8 +128,6 @@ class Scanner:
     ) -> None:
         self._scan = scan
         self._resolve = resolve
-        self._pick = pick
-        self._connect_timeout = connect_timeout
         self._slots = asyncio.Semaphore(max_running)
         self._max_waiting = max_waiting
         self._max_kept = max_kept
@@ -254,18 +249,16 @@ class Scanner:
                 job.reason = "the scan could not finish; please try again"
                 return
             try:
-                # The first checked address that accepts TCP, as a client
-                # falls back; every probe then goes to that one (#11).
-                job.address = await asyncio.to_thread(
-                    self._pick, addresses, job.target.port, self._connect_timeout
-                )
+                # Every checked address; the scan probes up to
+                # ``cli.MAX_ADDRESSES`` of them (#183).
+                job.addresses = list(addresses)
                 job.result = await asyncio.to_thread(
-                    self._scan, job.target, job.address, job.set_step
+                    self._scan, job.target, job.addresses, job.set_step
                 )
             except Exception:
                 # Any probe error ends this job, not the app. The visitor gets
                 # a plain sentence; the details go to the server log.
-                log.exception("scan of %s via %s failed", job.target, job.address)
+                log.exception("scan of %s via %s failed", job.target, job.addresses)
                 job.status = Status.FAILED
                 job.reason = "the scan could not finish; please try again"
             else:

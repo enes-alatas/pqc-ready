@@ -4,6 +4,7 @@ import hmac
 import ipaddress
 import logging
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -145,7 +146,7 @@ def progress(job: Job) -> list[ProgressStep]:
     Each step is done only once the scan has moved past it: nothing here
     is estimated.
     """
-    if job.address is None:
+    if job.addresses is None:
         now = 0
     else:
         now = 1 + (TLS_STEPS.index(job.step) if job.step in TLS_STEPS else 0)
@@ -194,7 +195,31 @@ def grade_class(grade: str) -> str:
 
 
 templates.env.filters["code"] = code
+
+
+def address_summary(entry: dict[str, Any]) -> str | None:
+    """One line on a name's several addresses, for the top of the page (#183).
+
+    None for a single address. The counts are in the order grades first
+    appear, so the line reads like the table below it.
+    """
+    every = entry.get("addresses") or []
+    if len(every) < 2:
+        return None
+    counts: dict[str, int] = {}
+    for a in every:
+        counts[a["grade"]] = counts.get(a["grade"], 0) + 1
+    tally = ", ".join(f"{n} {grade}" for grade, n in counts.items())
+    if len(counts) == 1:
+        return f"All {len(every)} addresses of this name gave the same result."
+    return (
+        f"This is the server at {entry['address']}, the weakest of "
+        f"{len(every)} addresses ({tally})."
+    )
+
+
 templates.env.globals["grade_class"] = grade_class
+templates.env.globals["address_summary"] = address_summary
 templates.env.globals["card_title"] = card_title
 templates.env.globals["handshake_strip"] = handshake_strip
 templates.env.globals["tls_advice"] = report.tls_advice
@@ -281,11 +306,13 @@ def parse_domain(text: str) -> Target:
     return Target(host, 443)
 
 
-def default_scan(target: Target, address: str, step: Step) -> dict[str, Any]:
+def default_scan(
+    target: Target, addresses: Sequence[str], step: Step
+) -> dict[str, Any]:
     openssl = os.environ.get("PQC_READY_OPENSSL", "openssl")
     started = datetime.now(UTC)
     result = scan_tls(
-        target, openssl=openssl, timeout=10.0, address=address, on_step=step
+        target, openssl=openssl, timeout=10.0, addresses=addresses, on_step=step
     )
     header = {
         "pqc-ready": __version__,

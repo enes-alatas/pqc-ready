@@ -25,6 +25,7 @@ from pqc_ready.cli import TLS_STEPS, Target, TlsResult, scan_tls
 from pqc_ready.probes.tls import T1_GROUPS, T3_GROUPS
 from pqc_ready.web import create_app
 from pqc_ready.web.app import (
+    address_summary,
     code,
     default_scan,
     grade_class,
@@ -45,15 +46,17 @@ class FakeScan:
     """Records calls; each scan waits for ``release`` and tracks concurrency."""
 
     def __init__(self) -> None:
-        self.calls: list[tuple[Target, str]] = []
+        self.calls: list[tuple[Target, list[str]]] = []
         self.release = threading.Event()
         self.running = 0
         self.most = 0
         self._lock = threading.Lock()
 
-    def __call__(self, target: Target, address: str, step: Step) -> dict[str, Any]:
+    def __call__(
+        self, target: Target, addresses: Sequence[str], step: Step
+    ) -> dict[str, Any]:
         with self._lock:
-            self.calls.append((target, address))
+            self.calls.append((target, list(addresses)))
             self.running += 1
             self.most = max(self.most, self.running)
         self.release.wait(10)
@@ -121,7 +124,7 @@ def test_connects_to_the_resolved_address_with_the_name(fake: FakeScan) -> None:
     with client_for(Scanner(fake, resolve=resolver(["203.0.113.7"]))) as c:
         url = c.post("/scan", data={"domain": "WWW.Example.test."}).headers["location"]
         wait_for(c, url, "Hybrid partial")
-    assert fake.calls == [(Target("www.example.test", 443), "203.0.113.7")]
+    assert fake.calls == [(Target("www.example.test", 443), ["203.0.113.7"])]
 
 
 def test_no_more_than_the_limit_run_at_once_and_the_rest_wait(fake: FakeScan) -> None:
@@ -189,7 +192,7 @@ def test_slow_resolver_ends_the_scan(fake: FakeScan) -> None:
 
 
 def test_a_crashing_scan_ends_the_job_not_the_app() -> None:
-    def crash(target: Target, address: str, step: Step) -> dict[str, Any]:
+    def crash(target: Target, addresses: Sequence[str], step: Step) -> dict[str, Any]:
         raise RuntimeError("/secret/path exploded")
 
     with client_for(Scanner(crash, resolve=resolver())) as c:
@@ -314,7 +317,7 @@ def test_scan_tls_sends_the_name_as_sni_to_the_address(
 
     def scan(host: str) -> TlsResult:
         return scan_tls(
-            Target(host, port), openssl=OPENSSL, timeout=10, address="127.0.0.1"
+            Target(host, port), openssl=OPENSSL, timeout=10, addresses=["127.0.0.1"]
         )
 
     right = scan("www.example.test")
@@ -412,7 +415,7 @@ LEAF = {
 def finished(entry: dict[str, Any]) -> Iterator[tuple[TestClient, str]]:
     """A client, and the URL of a scan that finished with ``entry``."""
 
-    def done(target: Target, address: str, step: Step) -> dict[str, Any]:
+    def done(target: Target, addresses: Sequence[str], step: Step) -> dict[str, Any]:
         return scan_json([entry | {"endpoint": str(target)}])
 
     with client_for(Scanner(done, resolve=resolver())) as c:
@@ -791,7 +794,7 @@ def test_default_scan_returns_the_cli_json_with_the_vantage_point(
     monkeypatch.setenv("PQC_READY_OPENSSL", OPENSSL)
     monkeypatch.setenv("PQC_READY_FROM", "a test runner")
     seen: list[str] = []
-    data = default_scan(Target("www.example.test", port), "127.0.0.1", seen.append)
+    data = default_scan(Target("www.example.test", port), ["127.0.0.1"], seen.append)
     # The page's progress (#149) hears every step, in order.
     assert tuple(seen) == TLS_STEPS
     assert data["from"] == "a test runner"
@@ -1051,7 +1054,7 @@ def test_a_recent_result_is_reused_then_expires(fake: FakeScan) -> None:
 
 
 def test_a_failed_scan_is_not_reused() -> None:
-    def broken(target: Target, address: str, step: Step) -> dict[str, Any]:
+    def broken(target: Target, addresses: Sequence[str], step: Step) -> dict[str, Any]:
         raise RuntimeError("probe crashed")
 
     with client_for(Scanner(broken, resolve=resolver())) as c:
@@ -1116,22 +1119,14 @@ def test_a_busy_answer_does_not_count_as_a_scan(fake: FakeScan) -> None:
         assert post(c, "e.example.test").status_code == 429
 
 
-def test_scans_the_first_address_that_accepts_tcp(fake: FakeScan) -> None:
-    # IPv6 first, but the server listens on IPv4 only (#11).
+def test_scans_every_checked_address(fake: FakeScan) -> None:
+    # The scan gets every address the lookup checked, in its order (#183).
     fake.release.set()
-    picked: list[tuple[list[str], int, float]] = []
-
-    def pick(addresses: Sequence[str], port: int, timeout: float) -> str:
-        picked.append((list(addresses), port, timeout))
-        return addresses[1]
-
     answer = ["2001:db8::7", "203.0.113.7"]
-    scanner = Scanner(fake, resolve=resolver(answer), pick=pick, connect_timeout=4)
-    with client_for(scanner) as c:
+    with client_for(Scanner(fake, resolve=resolver(answer))) as c:
         url = c.post("/scan", data={"domain": "www.example.test"}).headers["location"]
         wait_for(c, url, "Hybrid partial")
-    assert picked == [(answer, 443, 4)]
-    assert fake.calls == [(Target("www.example.test", 443), "203.0.113.7")]
+    assert fake.calls == [(Target("www.example.test", 443), answer)]
 
 
 def test_reports_are_kept_up_to_max_kept(fake: FakeScan) -> None:
@@ -1200,7 +1195,7 @@ def test_running_page_lists_the_real_steps_done_now_and_to_come() -> None:
     reached = threading.Event()
     go = threading.Event()
 
-    def scan(target: Target, address: str, step: Step) -> dict[str, Any]:
+    def scan(target: Target, addresses: Sequence[str], step: Step) -> dict[str, Any]:
         for name in ("T1", "T2"):
             step(name)
         reached.set()
@@ -1233,3 +1228,56 @@ def test_running_page_lists_the_real_steps_done_now_and_to_come() -> None:
 def test_cli_steps_are_the_probe_order_then_certificates() -> None:
     # #163: T2's handshakes run at the same time, so T2 is one step.
     assert TLS_STEPS == ("T1", "T2", "T3", "certificates")
+
+
+def test_finished_page_lists_every_address_with_its_grade() -> None:
+    # Several addresses (#183): a table, and the scanned line names the
+    # weakest, whose details the page shows.
+    every = [
+        {"address": "192.0.2.1", "grade": "Ready", "basis": "b"},
+        {"address": "192.0.2.2", "grade": "Classical only", "basis": "b"},
+    ]
+    entry = tls_json(
+        "Classical only",
+        address="192.0.2.2",
+        addresses=every,
+        addresses_not_scanned=2,
+    )
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert '<td><code>192.0.2.1</code></td><td class="grade-ready">Ready</td>' in page
+    assert (
+        '<td><code>192.0.2.2</code></td><td class="grade-classical_only">'
+        "Classical only</td>"
+    ) in page
+    assert (
+        "connected to 2 addresses (2 more not scanned); the details above are "
+        "from 192.0.2.2, the weakest"
+    ) in page
+
+
+def test_finished_page_with_one_address_has_no_table() -> None:
+    with finished(tls_json("Ready", address="192.0.2.1", addresses=[])) as (c, url):
+        page = c.get(url).text
+    assert 'class="addrs"' not in page
+    assert "connected to 192.0.2.1 ·" in page
+
+
+def test_address_summary() -> None:
+    def entry(*grades: str) -> dict[str, Any]:
+        every = [
+            {"address": f"192.0.2.{i}", "grade": g, "basis": "-"}
+            for i, g in enumerate(grades, 1)
+        ]
+        return {"address": "192.0.2.2", "addresses": every}
+
+    assert address_summary(entry("Ready")) is None
+    assert address_summary({"address": "192.0.2.1"}) is None  # an older scan
+    assert (
+        address_summary(entry("Ready", "Ready"))
+        == "All 2 addresses of this name gave the same result."
+    )
+    assert address_summary(entry("Ready", "Classical only", "Ready")) == (
+        "This is the server at 192.0.2.2, the weakest of 3 addresses "
+        "(2 Ready, 1 Classical only)."
+    )

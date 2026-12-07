@@ -83,7 +83,7 @@ Endpoints receive a grade with its supporting observation, including a distinct 
 
 TLS probes use real OpenSSL handshakes; SSH probes read the server's advertised algorithms without completing key exchange. See the [methodology](docs/METHODOLOGY.md) for grading rules and references.
 
-**Know the limits:** a scan is a snapshot of one address per endpoint, not an organisation-wide assessment or certification. It does not establish the readiness of internal services, origin servers, stored data or your clients. A Ready grade concerns key exchange, not authentication.
+**Know the limits:** a scan is a snapshot of what the servers at each endpoint's addresses answered, not an organisation-wide assessment or certification. It does not establish the readiness of internal services, origin servers, stored data or your clients. A Ready grade concerns key exchange, not authentication.
 
 ## Let's build this together
 

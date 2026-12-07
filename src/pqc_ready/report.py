@@ -82,11 +82,15 @@ SOURCES: Sequence[tuple[str, str]] = (
     ),
 )
 
-#: Said next to every address we report: one sample, not the whole service.
+#: Said next to the one address an SSH scan reports: one sample, not the
+#: whole service.
 ONE_ADDRESS_NOTE = (
     "Scanned one address. Other addresses of this name, and other servers "
     "behind the same address, were not tested."
 )
+#: Said next to a TLS scan's addresses: it scans every address of the name,
+#: up to a limit, but cannot see servers sharing one address (#183).
+SAME_ADDRESS_NOTE = "Other servers behind the same address were not tested."
 
 _HNDL = (
     "Traffic recorded today could be decrypted later by a quantum computer "
@@ -475,7 +479,7 @@ def _tls_finding(r: Mapping[str, Any]) -> list[str]:
         fixes,
         r["notes"],
     )
-    out += _address(r)
+    out += _tls_addresses(r)
     if r["pq_groups_accepted"]:
         out += [
             "Post-quantum groups the server accepts: "
@@ -487,6 +491,21 @@ def _tls_finding(r: Mapping[str, Any]) -> list[str]:
         out += [source, ""]
     out += _certificates(r["certificates"])
     return out + _recheck(r, ssh=False)
+
+
+def _tls_addresses(r: Mapping[str, Any]) -> list[str]:
+    """The addresses a TLS scan reached, each with its grade (#183)."""
+    every = r.get("addresses") or []
+    if len(every) < 2:
+        if not r.get("address"):
+            return []
+        return [f"Address scanned: {_text(r['address'])}. {SAME_ADDRESS_NOTE}", ""]
+    out = [f"Addresses scanned ({len(every)}):", ""]
+    out += [f"- {_text(a['address'])}: {_text(a['grade'])}" for a in every]
+    rest = f"{SAME_ADDRESS_NOTE}"
+    if skipped := r.get("addresses_not_scanned"):
+        rest = f"{skipped} more addresses of this name were not scanned. " + rest
+    return [*out, "", rest, ""]
 
 
 def _address(r: Mapping[str, Any]) -> list[str]:

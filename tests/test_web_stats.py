@@ -1,7 +1,7 @@
 """Tests for the operator's visitor stats (pqc_ready.web.stats, /stats, /go)."""
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -40,7 +40,7 @@ class Clock:
         return self.now
 
 
-def done(target: Target, address: str, step: Step) -> dict[str, Any]:
+def done(target: Target, addresses: Sequence[str], step: Step) -> dict[str, Any]:
     return scan_json([tls_json("Ready", endpoint=str(target))])
 
 
