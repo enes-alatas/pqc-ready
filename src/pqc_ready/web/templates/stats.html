@@ -4,17 +4,46 @@
 {% block main %}
 <article class="doc stats">
 <h1>Stats</h1>
-<p>The last {{ summary.days | length }} days, by UTC day. No cookies, and no visitor addresses: unique visitors come from a hash whose daily key lives only in memory. Scanned domains are kept {{ keep_days }} days after their last scan.</p>
+<p>Counts by UTC day, grouped as you choose below. No cookies, and no visitor addresses: unique visitors come from a hash whose daily key lives only in memory. The tables after the chart cover the last {{ summary.days | length }} days. Scanned domains are kept {{ keep_days }} days after their last scan.</p>
 
-<h2>By day</h2>
+{% set unit = {"day": "day", "week": "week", "month": "month"}[chart.by] %}
+<h2>Over time</h2>
+<section class="chart by-{{ chart.by }}">
+<svg class="defs" aria-hidden="true" focusable="false"><defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6"/><line x1="0" y1="0" x2="0" y2="6"/></pattern></defs></svg>
+<div class="ctl">
+  <nav class="seg" aria-label="What the bars show">{% for key, label in shows.items() %}<a href="?show={{ key }}&amp;by={{ chart.by }}"{% if key == chart.show %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <nav class="seg" aria-label="One bar per">{% for key, label in bys.items() %}<a href="?show={{ chart.show }}&amp;by={{ key }}"{% if key == chart.by %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+</div>
+<div class="tiles">
+  <div><span class="k">{{ shows[chart.show] }} · {{ chart.span }}</span><span class="v">{{ "{:,}".format(chart.total) }}</span></div>
+  <div><span class="k">Last full {{ unit }} · {{ chart.last.title }}</span><span class="v">{{ "{:,}".format(chart.last.value) }}</span>{% if chart.change %}<span class="ch">{{ chart.change }} on the {{ unit }} before</span>{% endif %}</div>
+</div>
+<div class="plot">
+  <ol class="yax" aria-hidden="true">{% for t in chart.ticks %}<li>{{ "{:,}".format(t) }}</li>{% endfor %}</ol>
+  <ol class="cols">
+  {% for b in chart.bars %}
+  <li class="col{% if b.partial %} partial{% endif %}{% if b.left %} left{% endif %}" tabindex="0" aria-label="{{ b.title }}: {{ b.value }}">
+    <svg class="bar" aria-hidden="true" focusable="false"><rect x="14%" width="72%" y="{{ (100 - b.height) | round(2) }}%" height="{{ b.height }}%" rx="3"/></svg>
+    <span class="tip" aria-hidden="true"><strong>{{ b.title }}</strong><span>Page views <i>{{ "{:,}".format(b.views) }}</i></span><span>Visitors <i>{{ "{:,}".format(b.visitors) }}</i></span><span>Scans started <i>{{ "{:,}".format(b.scans) }}</i></span></span>
+    {% if b.label %}<span class="x" aria-hidden="true">{{ b.label }}</span>{% endif %}
+  </li>
+  {% endfor %}
+  </ol>
+</div>
+<p class="legend"><span class="sw"></span>Full {{ unit }} <span class="sw partial"></span>{{ "Today" if chart.by == "day" else "This " ~ unit }} so far <span class="muted">{{ "Weeks start on Monday, UTC." if chart.by == "week" else "UTC." }}</span></p>
+{% if chart.by != "day" %}<p class="muted small">Visitors per {{ unit }} add up each day's unique visitors: someone who came on three days counts three times.</p>{% endif %}
+</section>
+
+<details class="exact"><summary>Exact numbers</summary>
 <div class="tw"><table>
-  <thead><tr><th>Day</th><th>Page views</th><th>Visitors</th><th>Scans started</th></tr></thead>
+  <thead><tr><th>{{ bys[chart.by] }}</th><th>Page views</th><th>Visitors</th><th>Scans started</th></tr></thead>
   <tbody>
-  {% for d in summary.days %}
-  <tr><td class="nw">{{ d.day }}</td><td>{{ d.views }}</td><td>{{ d.visitors }}</td><td>{{ d.scans }}</td></tr>
+  {% for b in chart.bars | reverse %}
+  <tr><td class="nw">{{ b.title }}</td><td>{{ b.views }}</td><td>{{ b.visitors }}</td><td>{{ b.scans }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
+</details>
 
 <div class="grid">
 {% for metric, rows in summary.breakdowns.items() %}

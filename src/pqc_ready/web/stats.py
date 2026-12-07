@@ -18,6 +18,7 @@ no third-party request, and writes no visitor address anywhere:
 Stats are off unless ``PQC_READY_STATS_TOKEN`` is set (``from_env``).
 """
 
+import bisect
 import hashlib
 import os
 import re
@@ -171,6 +172,52 @@ class Day:
     views: int
     visitors: int
     scans: int
+
+
+#: How many periods the chart shows for each period length (#179).
+PERIODS = {"day": 30, "week": 13, "month": 12}
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Period:
+    """The counts from ``start`` to ``end``, both UTC days included.
+
+    ``visitors`` adds up each day's unique visitors: the daily salt means
+    one person seen on three days counts three times in a week.
+    ``partial`` is true for the period that holds today, still going on.
+    """
+
+    start: date
+    end: date
+    views: int
+    visitors: int
+    scans: int
+    partial: bool
+
+
+def period_starts(by: str, today: date) -> list[date]:
+    """The first days of the last ``PERIODS[by]`` periods, oldest first.
+
+    Weeks start on Monday, months on the 1st; the last period holds today.
+    """
+    n = PERIODS[by]
+    if by == "day":
+        return [today - timedelta(days=i) for i in range(n - 1, -1, -1)]
+    if by == "week":
+        monday = today - timedelta(days=today.weekday())
+        return [monday - timedelta(weeks=i) for i in range(n - 1, -1, -1)]
+    first = today.replace(day=1)
+    months = first.year * 12 + first.month - 1
+    return [date((m := months - i) // 12, m % 12 + 1, 1) for i in range(n - 1, -1, -1)]
+
+
+def _period_end(by: str, start: date) -> date:
+    if by == "day":
+        return start
+    if by == "week":
+        return start + timedelta(days=6)
+    following = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
+    return following - timedelta(days=1)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -354,6 +401,34 @@ class Stats:
             breakdowns={m: _top(m, totals[m]) for m in BREAKDOWNS if m in totals},
             domains=domains,
         )
+
+    def periods(self, by: str) -> list[Period]:
+        """Views, visitors and scans started per day, week or month (#179)."""
+        today = self._today()
+        starts = period_starts(by, today)
+        rows: list[tuple[str, str, str, int]] = []
+        if self._db is not None:
+            with self._lock:
+                rows = self._db.execute(
+                    "SELECT day, metric, key, n FROM counts WHERE day >= ? "
+                    "AND (metric IN (?, ?) OR (metric = ? AND key = 'started'))",
+                    (starts[0].isoformat(), VIEW, VISITORS, SCAN),
+                ).fetchall()
+        field = {VIEW: "views", VISITORS: "visitors", SCAN: "scans"}
+        sums = [dict.fromkeys(field.values(), 0) for _ in starts]
+        bounds = [s.isoformat() for s in starts]
+        for day, metric, _key, n in rows:
+            i = bisect.bisect_right(bounds, day) - 1
+            sums[i][field[metric]] += n
+        return [
+            Period(
+                start=start,
+                end=_period_end(by, start),
+                partial=start == starts[-1],
+                **sums[i],
+            )
+            for i, start in enumerate(starts)
+        ]
 
 
 def _top(metric: str, totals: dict[str, int]) -> list[tuple[str, int]]:

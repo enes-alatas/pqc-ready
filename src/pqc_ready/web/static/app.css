@@ -381,3 +381,63 @@ code { font-family: var(--mono); font-size: .9em; background: var(--s1);
 .stats meter::-webkit-meter-bar { height: 6px; border: 0; border-radius: 3px; background: var(--line); }
 .stats meter::-webkit-meter-optimum-value { border-radius: 3px; background: var(--tx-2); }
 .stats meter::-moz-meter-bar { border-radius: 3px; background: var(--tx-2); }
+
+/* The stats chart (#179): bars drawn by the server, hover for the numbers. */
+.stats { --bar: #2a5aa8; --bar-hi: #3b82f6; }
+.chart .defs { position: absolute; width: 0; height: 0; }
+#hatch rect { fill: var(--bar-hi); fill-opacity: .18; }
+#hatch line { stroke: var(--bar-hi); stroke-width: 2; }
+.chart .ctl { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin: 8px 0 20px; }
+.chart .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 8px; padding: 3px; gap: 2px; }
+.chart .seg a { padding: 5px 12px; border-radius: 6px; color: var(--tx-2); font-size: 13px; text-decoration: none; }
+.chart .seg a:hover { color: var(--tx); }
+.chart .seg a[aria-current] { background: var(--line); color: var(--tx); }
+.chart .tiles { display: flex; flex-wrap: wrap; gap: 12px 40px; margin-bottom: 18px; }
+.chart .tiles .k { display: block; color: var(--tx-3); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; }
+.chart .tiles .v { font-size: 28px; font-weight: 500; margin-right: 8px; }
+.chart .tiles .ch { color: var(--tx-2); font-size: 13px; }
+.chart .plot { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding-bottom: 28px; }
+.chart .yax { list-style: none; margin: 0; padding: 0; height: 240px; display: flex; flex-direction: column;
+  justify-content: space-between; text-align: right; font: 11px var(--mono); color: var(--tx-3); }
+.chart .yax li { height: 0; line-height: 0; }
+.chart .cols { box-sizing: content-box; list-style: none; margin: 0; padding: 0; height: 240px; display: grid; grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr); border-bottom: 1px solid var(--line-2);
+  background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 25%; }
+.chart .col, .chart .yax li { margin: 0; }
+.chart .col { position: relative; height: 100%; outline: none; }
+.chart .col:hover, .chart .col:focus-visible { background: rgba(255, 255, 255, .03); }
+.chart .bar { display: block; width: 100%; height: 100%; overflow: visible; }
+.chart .bar rect { fill: var(--bar); }
+.chart .col:hover rect, .chart .col:focus-visible rect { fill: var(--bar-hi); }
+.chart .partial rect, .chart .partial:hover rect, .chart .partial:focus-visible rect { fill: url(#hatch); stroke: var(--bar-hi); stroke-width: 1.5; }
+.chart .x { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  white-space: nowrap; font: 11px var(--mono); color: var(--tx-3); }
+/* The last label ends at the plot's edge, so it can't widen the page (#180). */
+.chart .col:last-child .x { left: auto; right: 0; transform: none; }
+.chart .tip { display: none; position: absolute; z-index: 2; top: 8px; left: calc(100% + 6px); width: max-content;
+  background: #141414; border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px;
+  font-size: 13px; line-height: 1.6; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); }
+.chart .left .tip { left: auto; right: calc(100% + 6px); }
+.chart .tip strong { display: block; font-weight: 500; }
+.chart .tip span { display: block; color: var(--tx-2); }
+.chart .tip i { font-style: normal; color: var(--tx); }
+.chart .col:hover .tip, .chart .col:focus-visible .tip { display: block; }
+.chart .legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 12px; color: var(--tx-3); }
+.chart .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--bar); margin-left: 8px; }
+.chart .sw:first-child { margin-left: 0; }
+.chart .sw.partial { background: repeating-linear-gradient(45deg, var(--bar-hi) 0 2px, transparent 2px 5px);
+  border: 1.5px solid var(--bar-hi); }
+.stats details.exact { margin-top: 12px; }
+.stats details.exact summary { cursor: pointer; color: var(--tx-2); font-size: 14px; }
+@media (max-width: 760px) {
+  .chart.by-week .col:nth-child(even) .x, .chart.by-month .col:nth-child(even) .x { display: none; }
+}
+@media (max-width: 600px) {
+  .chart .yax, .chart .cols { height: 180px; }
+  /* Too narrow to open beside a bar: the tooltip sits at the screen's foot (#180). */
+  .chart .tip, .chart .left .tip { position: fixed; top: auto; bottom: 12px; left: 12px; right: 12px; width: auto; }
+}
+@media (max-width: 400px) {
+  .chart.by-week .col .x, .chart.by-month .col .x { display: none; }
+  .chart.by-week .col:nth-child(4n+1) .x, .chart.by-month .col:nth-child(4n+1) .x { display: block; }
+}
