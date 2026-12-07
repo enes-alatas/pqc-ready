@@ -433,11 +433,16 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
             headers={"cache-control": "no-store"},
         )
 
+    async def favicon(request: Request) -> Response:
+        # Some clients ask for /favicon.ico without reading the page (#165).
+        return RedirectResponse("/static/favicon.svg", status_code=301)
+
     starlette = Starlette(
         routes=[
             *(doc_route(name) for name in docs.PAGES),
             Route("/", start),
             Route("/healthz", healthz),
+            Route("/favicon.ico", favicon),
             Route("/scan", submit, methods=["POST"]),
             Route("/scan/{job_id}.md", markdown),
             Route("/scan/{job_id}.json", json_download),

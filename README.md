@@ -1,4 +1,11 @@
-<h1 align="center">pqc-ready</h1>
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img src="docs/assets/logo-light.svg" alt="" width="56" height="56">
+  </picture>
+  <br>
+  pqc-ready
+</h1>
 
 <p align="center">
   <a href="https://github.com/enes-alatas/pqc-ready/actions/workflows/ci.yml"><img src="https://github.com/enes-alatas/pqc-ready/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
@@ -17,7 +24,7 @@
 </p>
 
 <p align="center">
-  <img src="https://github.com/enes-alatas/pqc-ready/blob/screenshots/pr-94/ready-desktop.png?raw=true" alt="Example TLS readiness report using synthetic test data">
+  <img src="docs/assets/report-ready.png" alt="Example TLS readiness report using synthetic test data">
 </p>
 
 <p align="center"><em>Example web report using test data.</em></p>
