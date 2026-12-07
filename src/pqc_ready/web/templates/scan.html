@@ -19,7 +19,7 @@
     <h1>Scanning</h1>
     <div class="ind"><span class="busy" role="progressbar" aria-label="Scanning"></span></div>
     {% if job.address %}
-    <p class="lead">Running real TLS handshakes with {{ job.address }}, one after another. The page updates by itself.</p>
+    <p class="lead">Running real TLS handshakes with {{ job.address }}. The page updates by itself.</p>
     {% else %}
     <p class="lead">Looking up {{ job.target.host }}. The page updates by itself.</p>
     {% endif %}

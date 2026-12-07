@@ -233,8 +233,9 @@ def test_every_tls_handshake_goes_to_one_address(
     )
     assert flapping.calls == 1
     assert r.address == "192.0.2.1"
-    # T1, three hybrids in T2, T3, and the three pure ML-KEM groups.
-    assert len(commands) == 8
+    # T1, the six T2 groups, and T3. A failed connection says nothing about
+    # key exchange, so each T2 group is tried once more on its own (#163).
+    assert len(commands) == 8 + 6
     for cmd in commands:
         assert cmd[cmd.index("-connect") + 1] == "192.0.2.1:443"
         assert cmd[cmd.index("-servername") + 1] == "www.example.test"

@@ -8,19 +8,23 @@
 """
 
 import socket
+import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
 from conftest import (
     FIXTURES,
     OPENSSL,
+    CapFactory,
     RelayFactory,
     ServerFactory,
     free_port,
     needs_openssl,
 )
 
+from pqc_ready.grading import Grade, grade_tls
 from pqc_ready.probes import tls
 
 
@@ -254,6 +258,76 @@ def test_t1_and_t3_check_after_the_handshake(
     p = tls.probe_tls("127.0.0.1", port, openssl=OPENSSL, timeout=10)
     assert p.preferred.refused_after == REQUIRED
     assert p.baseline.refused_after == REQUIRED
+
+
+@pytest.fixture
+def silent_server() -> Iterator[int]:
+    """A TCP port that accepts connections and never sends a byte.
+
+    Amazon CloudFront answers a ClientHello offering only groups it does
+    not support like this: with nothing, until the client gives up (#163).
+    """
+    listener = socket.create_server(("127.0.0.1", 0))
+    held: list[socket.socket] = []
+    stop = threading.Event()
+
+    def accept() -> None:
+        listener.settimeout(0.2)
+        while not stop.is_set():
+            try:
+                conn, _ = listener.accept()
+            except TimeoutError:
+                continue
+            held.append(conn)
+
+    thread = threading.Thread(target=accept, daemon=True)
+    thread.start()
+    yield listener.getsockname()[1]
+    stop.set()
+    thread.join()
+    for conn in held:
+        conn.close()
+    listener.close()
+
+
+@needs_openssl
+def test_t2_handshakes_wait_out_a_silent_server_together(silent_server: int) -> None:
+    # #163: one after another, T2 alone would take 6 timeouts here.
+    timeout = 2.0
+    start = time.monotonic()
+    p = tls.probe_tls("127.0.0.1", silent_server, openssl=OPENSSL, timeout=timeout)
+    elapsed = time.monotonic() - start
+    # T1, then T2 together, then T3: three timeouts, not eight.
+    assert elapsed < 5 * timeout, elapsed
+    assert list(p.supported) == list(tls.PQ_GROUPS)
+    assert list(p.pure) == list(tls.PURE_MLKEM_GROUPS)
+    for h in (p.preferred, *p.supported.values(), *p.pure.values(), p.baseline):
+        assert not h.completed
+        assert h.error == "timed out"
+
+
+@needs_openssl
+@pytest.mark.parametrize(
+    ("groups", "grade"),
+    [
+        ("X25519:secp256r1", Grade.CLASSICAL_ONLY),
+        ("X25519MLKEM768:X25519", Grade.READY),
+    ],
+)
+def test_a_connection_cap_does_not_change_the_result(
+    tls_server: ServerFactory, capped_relay: CapFactory, groups: str, grade: Grade
+) -> None:
+    # #163: behind a cap of 2 connections per client, T2's extra connections
+    # are closed unanswered. Each is made again on its own, so every T2
+    # group still gets the server's real answer, as one at a time would.
+    port = capped_relay(tls_server("-groups", groups), 2)
+    p = tls.probe_tls("127.0.0.1", port, openssl=OPENSSL, timeout=10)
+    assert grade_tls(p).grade is grade
+    for g, h in (*p.supported.items(), *p.pure.items()):
+        accepted = g in groups.split(":")
+        assert h.completed is accepted, (g, h.error)
+        if not accepted:
+            assert "(TLS alert 40)" in (h.error or ""), (g, h.error)
 
 
 @needs_openssl
