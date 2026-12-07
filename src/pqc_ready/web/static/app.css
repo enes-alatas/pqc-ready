@@ -27,7 +27,8 @@ ul, ol { list-style: none; margin: 0; padding: 0; }
   max-width: var(--col); margin: 0 auto; padding: 22px 0; border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 500;
   letter-spacing: -.01em; text-decoration: none; }
-.brand i { width: 9px; height: 9px; background: var(--tx); display: block; }
+.brand i { width: 18px; height: 18px; background: var(--tx); display: block;
+  -webkit-mask: url("logo.svg") center / contain no-repeat; mask: url("logo.svg") center / contain no-repeat; }
 .nav { display: flex; gap: 28px; font-size: 14px; }
 .nav a { color: var(--tx-2); text-decoration: none; display: inline-flex; align-items: center; }
 .nav a:hover { color: var(--tx); }
