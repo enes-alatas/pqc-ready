@@ -39,8 +39,11 @@ services:
       # Visitor stats, off unless the token is set (docs/DEPLOY.md).
       PQC_READY_STATS_TOKEN: ${PQC_READY_STATS_TOKEN:-}
       PQC_READY_STATS_DB: /data/stats.sqlite
+      # Visitors' countries, if the DB-IP file is in ./geo (docs/DEPLOY.md).
+      PQC_READY_COUNTRY_DB: ${PQC_READY_COUNTRY_DB:-}
     volumes:
       - stats:/data
+      - ./geo:/geo:ro
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]

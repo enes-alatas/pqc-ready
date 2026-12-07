@@ -10,7 +10,8 @@ no third-party request, and writes no visitor address anywhere:
   day only; the file gets one number.
 - Everything else is a count of a coarse value: the page, the hour, the
   referring site's host, the browser family, the operating system, the
-  device type, the first language tag, and the scans' outcomes.
+  device type, the first language tag, the country (``country``; the
+  address is looked up in memory and dropped), and the scans' outcomes.
 - Scanned domains are kept with their count, last grade and last day, and
   deleted once they were last scanned more than ``KEEP_DOMAINS_DAYS`` ago.
 
@@ -30,6 +31,7 @@ from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from pqc_ready.web.country import Countries
 from pqc_ready.web.scans import client_key
 
 #: Scanned domains are deleted this many days after they were last scanned.
@@ -54,6 +56,7 @@ BROWSER = "browser"
 OS = "operating system"
 DEVICE = "device"
 LANGUAGE = "language"
+COUNTRY = "country"
 BOT = "bot views"
 SCAN = "scans"
 GRADE = "grade"
@@ -64,6 +67,7 @@ CLICK = "click"
 BREAKDOWNS = (
     VIEW,
     REFERRER,
+    COUNTRY,
     BROWSER,
     OS,
     DEVICE,
@@ -192,8 +196,10 @@ class Stats:
         path: Path | str | None,
         *,
         clock: Callable[[], float] = time.time,
+        countries: Countries | None = None,
     ) -> None:
         self._clock = clock
+        self.countries = countries
         self._lock = threading.Lock()
         self._db: sqlite3.Connection | None = None
         if path is not None:
@@ -267,6 +273,8 @@ class Stats:
             (DEVICE, device(ua), 1),
             (LANGUAGE, language(headers.get("accept-language", "")), 1),
         ]
+        if self.countries is not None:
+            counts.append((COUNTRY, self.countries.lookup(client), 1))
         if self._new_visitor(client or "unknown", ua, now.date().isoformat()):
             counts.append((VISITORS, "", 1))
         self._add(counts)
@@ -367,7 +375,8 @@ def from_env() -> tuple[Stats, str | None]:
 
     Off (and no token) unless ``PQC_READY_STATS_TOKEN`` is set. The file is
     ``PQC_READY_STATS_DB``, by default ``stats.sqlite`` in the working
-    directory.
+    directory. Countries are counted if ``PQC_READY_COUNTRY_DB`` names
+    DB-IP's country CSV.
     """
     token = os.environ.get("PQC_READY_STATS_TOKEN", "").strip()
     if not token:
@@ -377,4 +386,7 @@ def from_env() -> tuple[Stats, str | None]:
             f"PQC_READY_STATS_TOKEN must be at least {MIN_TOKEN_LENGTH} "
             "characters; make one with: openssl rand -hex 32"
         )
-    return Stats(os.environ.get("PQC_READY_STATS_DB", "stats.sqlite")), token
+    countries_path = os.environ.get("PQC_READY_COUNTRY_DB", "").strip()
+    countries = Countries.load(countries_path) if countries_path else None
+    path = os.environ.get("PQC_READY_STATS_DB", "stats.sqlite")
+    return Stats(path, countries=countries), token

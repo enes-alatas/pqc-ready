@@ -31,6 +31,9 @@
 </section>
 {% endfor %}
 </div>
+{% if "country" in summary.breakdowns %}
+<p class="muted small"><a href="https://db-ip.com">IP Geolocation by DB-IP</a>, under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</p>
+{% endif %}
 
 <h2>Scanned domains</h2>
 {% if summary.domains %}
