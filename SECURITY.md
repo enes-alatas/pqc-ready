@@ -31,3 +31,18 @@ finding, quote at most its first eight characters, then an ellipsis
 
 This project has one maintainer and no on-call. Reports are read and answered
 as soon as possible, and we make no promise about response times.
+
+## Known limitation: links in a Markdown report
+
+The Markdown report quotes text that the scanned server chooses, such as
+SSH method names (`sntrup761x25519-sha512@openssh.com`). We escape that
+text so the server can't add headings, web links, images, HTML or table
+cells to the report. One thing escaping can't stop: GitHub and some other
+Markdown viewers turn text shaped like an email address (`name@host`)
+into a `mailto:` link, and `xmpp:name@host` into an `xmpp:` link.
+
+So a server can put such a link into a Markdown report, but only one that
+includes a scan of that server. It can't do this in the web page or in the
+JSON. We treat this as harmless, not as a vulnerability. Showing server
+text as code, which would stop it, is tracked in
+[#61](https://github.com/enes-alatas/pqc-ready/issues/61).
