@@ -26,8 +26,9 @@ cookie banner in the EU. For a security tool, a tracker is also a bad look.
   referring host, browser family, operating system, device type, first
   language tag, and scan, download and link-click outcomes.
 - Scanned domains are kept for 30 days after their last scan, then deleted.
-- A visitor's country may be added, looked up from their address as the
-  request arrives and never stored ([#171](https://github.com/enes-alatas/pqc-ready/issues/171)).
+- A visitor's country is counted when the operator provides DB-IP's
+  country file: it is looked up from their address on the server as the
+  request arrives, and the address is not stored ([#177](https://github.com/enes-alatas/pqc-ready/issues/177)).
 
 ## Consequences
 

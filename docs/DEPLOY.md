@@ -35,6 +35,7 @@ Then open `https://<your domain>/`.
 | `PQC_READY_SCANS_PER_HOUR` | no | New scans one visitor may start per rolling hour. The default is 10. |
 | `PQC_READY_REUSE_SECONDS` | no | How long a target's last result is shown again instead of a new scan. The default is 120. |
 | `PQC_READY_STATS_TOKEN` | no | Turns on [visitor stats](#visitor-stats) and is the secret part of their address. At least 32 characters: `openssl rand -hex 32`. |
+| `PQC_READY_COUNTRY_DB` | no | With stats on, counts [visitors' countries](#countries). The DB-IP file's path inside the container: `/geo/dbip-country-lite.csv.gz`. |
 | `PQC_READY_PORT` | no | The port the app listens on, on `127.0.0.1` only. The default is 8000. Change it if another program on the server uses 8000. |
 
 ## How it is put together
@@ -110,6 +111,29 @@ The counts are in a SQLite file in the `stats` volume, so they survive
 restarts and updates. To delete them all, stop the app and remove the
 volume: `docker compose down web && docker volume rm deploy_stats`. If your
 site has a privacy notice, say there what is counted.
+
+### Countries
+
+The stats can also count visitors' countries. The app looks up each
+visitor's address in a file on the server, counts the country, and keeps
+nothing else. No request goes to anyone else. The file is DB-IP's free
+[IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite)
+database, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/),
+and the stats page credits DB-IP as the licence requires.
+
+```sh
+cd pqc-ready/deploy
+curl -fLo geo/dbip-country-lite.csv.gz \
+  "https://download.db-ip.com/free/dbip-country-lite-$(date -u +%Y-%m).csv.gz"
+```
+
+Then set `PQC_READY_COUNTRY_DB=/geo/dbip-country-lite.csv.gz` in `.env`
+and restart the app: `docker compose up -d web`. In the first days of a
+month, before that month's file is out, use the previous month. DB-IP
+updates the file monthly. Download it again now and then, since addresses
+change hands. If the file can't be read, the app logs it and counts no
+countries. An address that isn't in the file, such as a private one,
+counts as "unknown".
 
 ## Behind a Caddy you already run
 
