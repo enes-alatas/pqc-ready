@@ -1,6 +1,7 @@
 """Tests for the web app skeleton (pqc_ready.web)."""
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -8,7 +9,7 @@ pytest.importorskip("starlette", reason="the web extra is not installed")
 
 from starlette.testclient import TestClient
 
-from pqc_ready.web import create_app
+from pqc_ready.web import create_app, docs
 
 
 @pytest.fixture
@@ -96,3 +97,18 @@ def test_links_hidden_on_phones_are_also_in_the_footer(client: TestClient) -> No
     footer = page.split('<footer class="foot">', 1)[1]
     for wide in re.findall(r'<a class="wide" href="([^"]+)"', page):
         assert f'href="{wide}"' in footer, wide
+
+
+def test_links_into_the_readme_land_on_a_heading() -> None:
+    # #172: the CLI links pointed at a README heading that had been renamed.
+    root = Path(__file__).parent.parent
+    headings = re.findall(r"^#+ (.+)$", (root / "README.md").read_text(), re.M)
+    anchors = {docs.slug(h) for h in headings}
+    templates = root / "src/pqc_ready/web/templates"
+    links = [
+        a
+        for t in templates.glob("*.html")
+        for a in re.findall(r"\{\{ repo \}\}#([\w-]+)", t.read_text())
+    ]
+    assert links
+    assert set(links) <= anchors
