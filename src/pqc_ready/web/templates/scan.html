@@ -66,9 +66,12 @@
     <li class="row r{{ loop.index0 }}{{ ' on ' ~ grade_class(r.grade) if o.chosen }}"><span class="grp{{ ' hit' if o.hybrid }}">{{ o.group }}</span><span class="kind">{{ "chosen" if o.chosen else ("hybrid post-quantum" if o.hybrid else "classical") }}</span></li>
     {% endfor %}
   </ol>
-  <div class="mid box {{ grade_class(r.grade) }}">
-    <div class="ep">{{ endpoint }}</div>
-    <div class="ch">{{ strip.protocol }} · chose <span class="{{ grade_class(r.grade) }}">{{ strip.chosen }}</span></div>
+  <div class="midc">
+    <div class="mid box {{ grade_class(r.grade) }}">
+      <div class="ep">{{ endpoint }}</div>
+      <div class="ch">{{ strip.protocol }} · chose <span class="{{ grade_class(r.grade) }}">{{ strip.chosen }}</span></div>
+    </div>
+    <a class="btn ghost sm" href="/">Scan another</a>
   </div>
   <ul class="side right">
     {% for grade, kind, label in [("Ready", "ready", "the hybrid"), ("Hybrid partial", "hybrid", "classical, can do hybrid"), (low, "classic", "no hybrid" if low != "Classical only" else "classical, no hybrid")] %}
@@ -78,11 +81,13 @@
 </section>
 {% endif %}
 <section class="meta">
-  <p class="muted small">Scanned {{ s.scanned }} from {{ s.from }} · connected to {{ job.address }} (one address; others not tested) · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
   <p class="acts">
     <a class="btn ghost" href="/scan/{{ job.id }}.md" download>Markdown <span class="muted">· for agents</span></a>
     <a class="btn ghost" href="/scan/{{ job.id }}.json" download>JSON</a>
-    <a class="btn ghost" href="/">Scan another domain</a>
+    <a class="btn ghost" href="{{ repo }}#lets-build-this-together">{{ icon("github") }}Help us cover more</a>
+    {%- if not strip %}
+    <a class="btn ghost" href="/">Scan another</a>
+    {%- endif %}
   </p>
 </section>
 {% set why, fixes = tls_advice(r) %}
@@ -168,6 +173,7 @@
     </div>
     <p class="src">A <code>*</code> marks a group we sent a key share for. How we test: <a href="/methodology#21-tls-https-and-other-tls-services">METHODOLOGY §2.1</a>.</p>
   </details>
+  <p class="scanned">Scanned {{ s.scanned }} from {{ s.from }} · connected to {{ job.address }} (one address; others not tested) · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
 </section>
 <section class="finding">
   {% for note in r.notes %}<p class="note">{{ note }}</p>{% endfor %}

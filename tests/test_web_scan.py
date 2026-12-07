@@ -438,6 +438,39 @@ def test_finished_page_says_why_and_what_to_do_as_the_report_does(grade: str) ->
         assert ("Fixed it? Scan again" in page) == (grade != "Ready")
 
 
+@pytest.mark.parametrize("grade", ["Ready", "Could not test"])
+def test_finished_page_keeps_the_result_short_and_invites_contributions(
+    grade: str,
+) -> None:
+    # #169: Scan another under the domain box, or with the downloads when
+    # there is no strip; the scan details in the card; a contribute button.
+    entry = tls_json(grade, t1_preferred=t1("X25519MLKEM768"))
+    if grade == "Could not test":
+        entry = tls_json(grade)
+    with finished(entry) as (c, url):
+        page = c.get(url).text
+    assert "Scan another domain" not in page
+    strip = '<section class="stage res"' in page
+    assert strip == (grade == "Ready")
+    midc = re.search(r'<div class="midc">(.*?)</section>', page, re.S)
+    acts = re.search(r'<p class="acts">(.*?)</p>', page, re.S)
+    assert acts is not None
+    scan_another = '<a class="btn ghost sm" href="/">Scan another</a>'
+    if strip:
+        assert midc is not None
+        assert scan_another in midc[1]
+        assert 'href="/"' not in acts[1]
+    else:
+        assert midc is None
+        assert '<a class="btn ghost" href="/">Scan another</a>' in acts[1]
+    assert f'href="{report.REPO}#lets-build-this-together"><svg class="gh"' in acts[1]
+    assert "Help us cover more</a>" in acts[1]
+    card = re.search(r'<section class="card"(.*?)</section>', page, re.S)
+    assert card is not None
+    assert '<p class="scanned">Scanned 2026-12-04 22:00 UTC' in card[1]
+    assert page.count("domain ownership not verified") == 1
+
+
 def t1(group: str | None, completed: bool = True) -> dict[str, Any]:
     """A T1 handshake with the real T1 offer."""
     return {"offered": T1_GROUPS, "completed": completed, "protocol": "TLSv1.3",
