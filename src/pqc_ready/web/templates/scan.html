@@ -18,8 +18,8 @@
   {% elif job.status == Status.RUNNING %}
     <h1>Scanning</h1>
     <div class="ind"><span class="busy" role="progressbar" aria-label="Scanning"></span></div>
-    {% if job.address %}
-    <p class="lead">Running real TLS handshakes with {{ job.address }}. The page updates by itself.</p>
+    {% if job.addresses %}
+    <p class="lead">Running real TLS handshakes with {{ job.addresses[0] if job.addresses | length == 1 else (job.addresses | length | string) ~ " addresses of " ~ job.target.host }}. The page updates by itself.</p>
     {% else %}
     <p class="lead">Looking up {{ job.target.host }}. The page updates by itself.</p>
     {% endif %}
@@ -44,6 +44,7 @@
     <h1 class="{{ grade_class(r.grade) }}">{{ r.grade }}</h1>
     {% endif %}
     <p class="lead">{% if strip %}<span class="{{ grade_class(r.grade) }}">{{ r.grade }}.</span> {% endif %}{{ r.basis }}</p>
+    {% if address_summary(r) %}<p class="lead addr-sum">{{ address_summary(r) }} <a href="#addresses">See each address</a>.</p>{% endif %}
   {% else %}
     <h1>Not scanned</h1>
     <p class="lead">{{ job.reason }}</p>
@@ -173,10 +174,18 @@
     </div>
     <p class="src">A <code>*</code> marks a group we sent a key share for. How we test: <a href="/methodology#21-tls-https-and-other-tls-services">METHODOLOGY §2.1</a>.</p>
   </details>
-  <p class="scanned">Scanned {{ s.scanned }} from {{ s.from }} · connected to {{ job.address }} (one address; others not tested) · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
+  <p class="scanned">Scanned {{ s.scanned }} from {{ s.from }} · {% if r.addresses | length > 1 %}connected to {{ r.addresses | length }} addresses{% if r.addresses_not_scanned %} ({{ r.addresses_not_scanned }} more not scanned){% endif %}; the details above are from {{ r.address }}, the weakest{% else %}connected to {{ r.address }}{% endif %} · pqc-ready {{ s['pqc-ready'] }} · OpenSSL {{ s.OpenSSL }} · domain ownership not verified</p>
 </section>
 <section class="finding">
   {% for note in r.notes %}<p class="note">{{ note }}</p>{% endfor %}
+  {% if r.addresses | length > 1 %}
+  <div class="tw" id="addresses"><table class="addrs">
+    <thead><tr><th>Address</th><th>Grade</th></tr></thead>
+    <tbody>
+    {% for a in r.addresses %}<tr><td><code>{{ a.address }}</code></td><td class="{{ grade_class(a.grade) }}">{{ a.grade }}</td></tr>{% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
   {% if r.pq_groups_accepted %}
   <p class="muted">Post-quantum groups the server accepts: {% for g in r.pq_groups_accepted %}<code>{{ g }}</code>{{ ", " if not loop.last }}{% endfor %}.</p>
   {% endif %}

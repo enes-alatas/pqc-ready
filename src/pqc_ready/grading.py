@@ -179,3 +179,22 @@ def grade_ssh(probe: SshProbe) -> Graded:
             f"we test, only {', '.join(probe.kex)}."
         ),
     )
+
+
+#: How strong each grade is, for picking the weakest of several addresses
+#: (METHODOLOGY §2, #183). No hybrid ranks with Classical only (§3).
+STRENGTH = {
+    Grade.READY: 3,
+    Grade.HYBRID_PARTIAL: 2,
+    Grade.CLASSICAL_ONLY: 1,
+    Grade.NO_HYBRID: 1,
+}
+
+
+def weakest(grades: list[Grade]) -> int | None:
+    """The index of the weakest graded entry in ``grades``; the first wins a tie.
+
+    "Could not test" is no grade, so it is skipped. None if nothing was graded.
+    """
+    ranked = [(STRENGTH[g], i) for i, g in enumerate(grades) if g in STRENGTH]
+    return min(ranked)[1] if ranked else None

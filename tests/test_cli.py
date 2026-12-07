@@ -1,8 +1,11 @@
 """Tests for the CLI (pqc_ready.cli). Live tests use local servers only."""
 
+import errno
 import json
+import os
 import socket
 import subprocess
+from collections import Counter
 from datetime import UTC, datetime
 from io import StringIO
 from pathlib import Path
@@ -20,6 +23,7 @@ from conftest import (
 
 from pqc_ready import report
 from pqc_ready.cli import (
+    MAX_ADDRESSES,
     MAX_TRIED,
     MLKEM1024_NOTE,
     OWNERSHIP_NOTE,
@@ -35,12 +39,14 @@ from pqc_ready.cli import (
     scan_ssh,
     scan_tls,
     tcp_accepts,
+    tcp_failure,
+    tls_notes,
     to_json,
     write_text,
 )
 from pqc_ready.grading import Grade, Graded, grade_ssh
 from pqc_ready.probes.ssh import SshProbe
-from pqc_ready.report import ONE_ADDRESS_NOTE
+from pqc_ready.report import SAME_ADDRESS_NOTE
 
 
 @pytest.mark.parametrize(
@@ -210,7 +216,7 @@ class Flapping:
         return [f"192.0.2.{self.calls}", f"2001:db8::{self.calls}"]
 
 
-def test_every_tls_handshake_goes_to_one_address(
+def test_each_address_gets_its_own_handshakes(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     commands: list[list[str]] = []
@@ -229,15 +235,17 @@ def test_every_tls_handshake_goes_to_one_address(
         openssl="openssl",
         timeout=1,
         resolver=flapping,
-        reachable=lambda a, p, t: True,
+        tcp_check=lambda a, p, t: None,
     )
+    # One lookup; then every handshake of an address goes to that address.
     assert flapping.calls == 1
-    assert r.address == "192.0.2.1"
+    assert [a.address for a in r.addresses] == ["192.0.2.1", "2001:db8::1"]
+    assert r.address == "192.0.2.1"  # nothing graded: the first
+    connects = Counter(cmd[cmd.index("-connect") + 1] for cmd in commands)
     # T1, the six T2 groups, and T3. A failed connection says nothing about
     # key exchange, so each T2 group is tried once more on its own (#163).
-    assert len(commands) == 8 + 6
+    assert connects == {"192.0.2.1:443": 8 + 6, "[2001:db8::1]:443": 8 + 6}
     for cmd in commands:
-        assert cmd[cmd.index("-connect") + 1] == "192.0.2.1:443"
         assert cmd[cmd.index("-servername") + 1] == "www.example.test"
 
 
@@ -298,11 +306,104 @@ def test_a_name_is_scanned_at_its_pinned_address(tls_server: ServerFactory) -> N
     header = {"pqc-ready": "0", "OpenSSL": "3.5", "scanned": "-", "from": "a test"}
     out = StringIO()
     write_text(out, header, [r], [], now)
-    assert f"  Address: 127.0.0.1. {ONE_ADDRESS_NOTE}\n" in out.getvalue()
+    assert f"  Address: 127.0.0.1. {SAME_ADDRESS_NOTE}\n" in out.getvalue()
     [entry] = to_json(header, [r], [], now)["tls"]
     assert entry["address"] == "127.0.0.1"
     md = report.render(to_json(header, [r], [], now))
-    assert f"Address scanned: 127.0.0.1. {ONE_ADDRESS_NOTE}" in md
+    assert f"Address scanned: 127.0.0.1. {SAME_ADDRESS_NOTE}" in md
+    # One address is listed too, so JSON readers need no special case.
+    assert entry["addresses"] == [
+        {"address": "127.0.0.1", "grade": "Ready", "basis": r.graded.basis}
+    ]
+
+
+@needs_openssl
+def test_the_weakest_address_sets_the_grade(tls_server: ServerFactory) -> None:
+    # One name, three addresses: a hybrid server, a classical one, and one
+    # that refuses TCP. The grade is the classical one's (#183).
+    port = tls_server("-groups", "X25519MLKEM768:X25519")
+    tls_server("-groups", "X25519", host="127.0.0.2", port=port)
+    target = Target("mixed.example.test", port)
+    r = scan_tls(
+        target,
+        openssl=OPENSSL,
+        timeout=10,
+        resolver=lambda h, p: ["127.0.0.1", "127.0.0.2", "127.0.0.3"],
+    )
+    assert r.graded.grade is Grade.CLASSICAL_ONLY
+    assert r.address == "127.0.0.2"
+    assert [(a.address, a.graded.grade) for a in r.addresses] == [
+        ("127.0.0.1", Grade.READY),
+        ("127.0.0.2", Grade.CLASSICAL_ONLY),
+        ("127.0.0.3", Grade.COULD_NOT_TEST),
+    ]
+    assert r.addresses[2].graded.basis == (
+        f"The address refused a TCP connection on port {port}."
+    )
+    notes = tls_notes(r)
+    assert any("the server at 127.0.0.2. Fix that one first." in n for n in notes)
+    assert (
+        "1 of the 3 addresses could not be tested. The grade covers the others."
+        in notes
+    )
+
+    now = datetime.now(UTC)
+    header = {"pqc-ready": "0", "OpenSSL": "3.5", "scanned": "-", "from": "a test"}
+    [entry] = to_json(header, [r], [], now)["tls"]
+    assert [a["grade"] for a in entry["addresses"]] == [
+        "Ready",
+        "Classical only",
+        "Could not test",
+    ]
+    assert entry["addresses_not_scanned"] == 0
+    md = report.render(to_json(header, [r], [], now))
+    assert (
+        "Addresses scanned (3):\n\n- 127.0.0.1: Ready\n- 127.0.0.2: Classical only\n"
+        in md
+    )
+    out = StringIO()
+    write_text(out, header, [r], [], now)
+    assert "    127.0.0.2  Classical only\n" in out.getvalue()
+
+
+@needs_openssl
+def test_agreeing_addresses_need_no_note(tls_server: ServerFactory) -> None:
+    port = tls_server("-groups", "X25519MLKEM768:X25519")
+    tls_server("-groups", "X25519MLKEM768:X25519", host="127.0.0.2", port=port)
+    r = scan_tls(
+        Target("same.example.test", port),
+        openssl=OPENSSL,
+        timeout=10,
+        resolver=lambda h, p: ["127.0.0.1", "127.0.0.2"],
+    )
+    assert r.graded.grade is Grade.READY
+    assert r.address == "127.0.0.1"  # a tie goes to the first
+    assert not any("addresses" in n for n in tls_notes(r))
+
+
+def test_at_most_max_addresses_are_scanned(monkeypatch: pytest.MonkeyPatch) -> None:
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "version":
+            return subprocess.CompletedProcess(cmd, 0, "OpenSSL 3.5.9 1 Jul 2026\n", "")
+        return subprocess.CompletedProcess(cmd, 1, "", "connect:errno=111\n")
+
+    monkeypatch.setattr("pqc_ready.probes.tls.subprocess.run", run)
+    many = [f"192.0.2.{i}" for i in range(1, MAX_ADDRESSES + 4)]
+    checked: list[str] = []
+
+    def tcp_check(a: str, p: int, t: float) -> None:
+        checked.append(a)
+
+    r = scan_tls(
+        Target("many.example.test", 443),
+        openssl="openssl",
+        timeout=1,
+        resolver=lambda h, p: many,
+        tcp_check=tcp_check,
+    )
+    assert [a.address for a in r.addresses] == many[:MAX_ADDRESSES]
+    assert sorted(checked) == sorted(many[:MAX_ADDRESSES])
+    assert r.not_scanned == 3
 
 
 def test_a_name_getaddrinfo_cannot_encode_is_could_not_test(
@@ -476,3 +577,69 @@ def test_other_alerts_after_the_handshake_get_a_plain_note() -> None:
         "After agreeing on the key exchange, the server refused the connection "
         "(internal error (TLS alert 80)). The grade describes the key exchange only."
     )
+
+
+def test_tcp_failure_says_why() -> None:
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        port = listener.getsockname()[1]
+        assert tcp_failure("127.0.0.1", port, 2) is None
+    assert tcp_failure("127.0.0.1", port, 2) == (
+        f"The address refused a TCP connection on port {port}."
+    )
+
+
+@pytest.mark.parametrize(
+    "code", [errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EADDRNOTAVAIL]
+)
+def test_no_route_from_the_scanner_is_not_a_refusal(
+    monkeypatch: pytest.MonkeyPatch, code: int
+) -> None:
+    # A scanner with no IPv6 route gets ENETUNREACH for every IPv6 address.
+    # That is about the scanner, not the site (#187).
+    def connect(*args: Any, **kwargs: Any) -> socket.socket:
+        raise OSError(code, os.strerror(code))
+
+    monkeypatch.setattr("pqc_ready.cli.socket.create_connection", connect)
+    why = tcp_failure("2001:db8::1", 443, 2)
+    assert why is not None
+    assert "refused" not in why
+    assert why.startswith(
+        f"The scanner could not reach this address ({os.strerror(code)})."
+    )
+    assert "says nothing about the server" in why
+
+
+def test_a_silent_address_is_said_to_time_out(monkeypatch: pytest.MonkeyPatch) -> None:
+    def connect(*args: Any, **kwargs: Any) -> socket.socket:
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr("pqc_ready.cli.socket.create_connection", connect)
+    assert tcp_failure("192.0.2.1", 443, 2.5) == (
+        "The address did not answer a TCP connection on port 443 within 2.5 seconds."
+    )
+
+
+def test_an_unreachable_address_keeps_its_reason(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "version":
+            return subprocess.CompletedProcess(cmd, 0, "OpenSSL 3.5.9 1 Jul 2026\n", "")
+        return subprocess.CompletedProcess(cmd, 1, "", "connect:errno=111\n")
+
+    monkeypatch.setattr("pqc_ready.probes.tls.subprocess.run", run)
+    no_v6 = "The scanner could not reach this address (Network is unreachable)."
+    r = scan_tls(
+        Target("dual.example.test", 443),
+        openssl="openssl",
+        timeout=1,
+        resolver=lambda h, p: ["192.0.2.1", "2001:db8::1"],
+        tcp_check=lambda a, p, t: no_v6 if ":" in a else None,
+    )
+    assert [(a.address, a.graded.basis) for a in r.addresses][1] == (
+        "2001:db8::1",
+        no_v6,
+    )
+    assert r.address == "192.0.2.1"
