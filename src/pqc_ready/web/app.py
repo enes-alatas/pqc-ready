@@ -29,7 +29,7 @@ from pqc_ready import __version__, questionnaire, report
 from pqc_ready.cli import TLS_STEPS, Target, parse_target, scan_tls, to_json
 from pqc_ready.grading import Grade
 from pqc_ready.probes.tls import PQ_GROUPS, PURE_MLKEM_GROUPS, is_ip
-from pqc_ready.web import docs, stats
+from pqc_ready.web import chart, docs, stats
 from pqc_ready.web.scans import Busy, Job, Scanner, Status, Step, TooMany
 
 log = logging.getLogger(__name__)
@@ -502,10 +502,21 @@ def create_app(
                 {"title": "Page not found", "text": "There is nothing here."},
                 status_code=404,
             )
+        # Unknown values fall back to the defaults rather than an error.
+        show = request.query_params.get("show", "views")
+        show = show if show in chart.SHOWS else "views"
+        by = request.query_params.get("by", "week")
+        by = by if by in chart.BYS else "week"
         return templates.TemplateResponse(
             request,
             "stats.html",
-            {"summary": counts.summary(), "keep_days": stats.KEEP_DOMAINS_DAYS},
+            {
+                "summary": counts.summary(),
+                "keep_days": stats.KEEP_DOMAINS_DAYS,
+                "chart": chart.build(counts.periods(by), show, by),
+                "shows": chart.SHOWS,
+                "bys": chart.BYS,
+            },
             headers={"cache-control": "no-store", "x-robots-tag": "noindex"},
         )
 
