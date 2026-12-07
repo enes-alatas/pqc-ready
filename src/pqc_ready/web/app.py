@@ -36,6 +36,7 @@ log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
 templates.env.globals["version"] = __version__
+templates.env.globals["repo"] = report.REPO
 
 
 def code(text: str) -> Markup:

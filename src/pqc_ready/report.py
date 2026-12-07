@@ -21,10 +21,10 @@ from pqc_ready import questionnaire
 from pqc_ready.grading import refused
 from pqc_ready.probes.tls import T3_GROUPS, Handshake
 
-_REPO = "https://github.com/enes-alatas/pqc-ready"
+REPO = "https://github.com/enes-alatas/pqc-ready"
 
 #: Linked from reports made by a build that is not a release.
-METHODOLOGY_URL = f"{_REPO}/blob/main/docs/METHODOLOGY.md"
+METHODOLOGY_URL = f"{REPO}/blob/main/docs/METHODOLOGY.md"
 
 #: Said in reports made by a build that is not a release, whose rules may
 #: differ from every published version of the methodology.
@@ -36,7 +36,7 @@ DEV_BUILD_NOTE = (
 
 _TLS_ANCHOR = "#21-tls-https-and-other-tls-services"
 
-_QUESTIONNAIRE_URL = f"{_REPO}/blob/main/docs/QUESTIONNAIRE.md"
+_QUESTIONNAIRE_URL = f"{REPO}/blob/main/docs/QUESTIONNAIRE.md"
 
 
 def release_docs(version: str) -> str | None:
@@ -47,7 +47,7 @@ def release_docs(version: str) -> str | None:
     development build (``0.1.0.dev0``) has no tag.
     """
     if re.fullmatch(r"\d+\.\d+\.\d+", version):
-        return f"{_REPO}/blob/v{version}/docs"
+        return f"{REPO}/blob/v{version}/docs"
     return None
 
 
