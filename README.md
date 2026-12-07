@@ -18,6 +18,10 @@
 <p align="center">pqc-ready is a free, open-source scanner for TLS and SSH endpoints. Think SSL Labs for post-quantum key exchange, with shareable reports and suggested answers to security questionnaires.</p>
 
 <p align="center">
+  <a href="https://pqcready.alatas.dev"><strong>See it live at pqcready.alatas.dev</strong></a>
+</p>
+
+<p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/METHODOLOGY.md">Methodology</a> ·
   <a href="#lets-build-this-together">Contribute</a>
