@@ -64,7 +64,10 @@ def test_every_link_between_the_docs_lands_on_a_heading(client: TestClient) -> N
     checked = 0
     for path, html in pages.items():
         for href in re.findall(r'href="([^"]+)"', html):
-            if href.startswith(("http://", "https://", "/static/")) or href == "/":
+            if (
+                href.startswith(("http://", "https://", "/static/", "/go/"))
+                or href == "/"
+            ):
                 continue
             target, _, anchor = href.partition("#")
             target = target or path

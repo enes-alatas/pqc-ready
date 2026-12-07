@@ -36,6 +36,11 @@ services:
       PQC_READY_REUSE_SECONDS: ${PQC_READY_REUSE_SECONDS:-120}
       # Trust X-Forwarded-For only from Caddy, on this machine.
       FORWARDED_ALLOW_IPS: "127.0.0.1"
+      # Visitor stats, off unless the token is set (docs/DEPLOY.md).
+      PQC_READY_STATS_TOKEN: ${PQC_READY_STATS_TOKEN:-}
+      PQC_READY_STATS_DB: /data/stats.sqlite
+    volumes:
+      - stats:/data
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
@@ -59,5 +64,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  stats:
   caddy_data:
   caddy_config:

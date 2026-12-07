@@ -72,6 +72,8 @@ class Job:
     """Why the scan was refused or failed, for the visitor."""
     finished_at: float | None = None
     """When the job finished, on the scanner's clock."""
+    began_at: float | None = None
+    """When the job left the queue and started, on the scanner's clock."""
     step: str | None = None
     """The scan step running now (a name in ``cli.TLS_STEPS``), once the
     address is picked. Set from the scan's thread."""
@@ -125,6 +127,7 @@ class Scanner:
         per_client: int = 10,
         window: float = 3600.0,
         clock: Callable[[], float] = time.monotonic,
+        on_finish: Callable[[Job], None] | None = None,
     ) -> None:
         self._scan = scan
         self._resolve = resolve
@@ -141,6 +144,7 @@ class Scanner:
         self._per_client = per_client
         self._window = window
         self._clock = clock
+        self.on_finish = on_finish
         self._latest: dict[Target, str] = {}
         self._started: dict[str, deque[float]] = {}
 
@@ -206,6 +210,17 @@ class Scanner:
             await self._probe(job)
         finally:
             job.finished_at = self._clock()
+            if self.on_finish is not None:
+                try:
+                    self.on_finish(job)
+                except Exception:
+                    log.exception("on_finish failed for %s", job.target)
+
+    def ran_for(self, job: Job) -> float | None:
+        """Seconds from the job's start to its end, once it has finished."""
+        if job.began_at is None or job.finished_at is None:
+            return None
+        return job.finished_at - job.began_at
 
     async def _probe(self, job: Job) -> None:
         # asyncio.Semaphore wakes waiters in FIFO order, so jobs start in
@@ -213,6 +228,7 @@ class Scanner:
         async with self._slots:
             self._waiting.remove(job.id)
             job.status = Status.RUNNING
+            job.began_at = self._clock()
             lookup = asyncio.ensure_future(
                 asyncio.to_thread(self._resolve, job.target.host)
             )

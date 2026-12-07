@@ -1,5 +1,6 @@
 """Routes and response headers for the web app."""
 
+import hmac
 import ipaddress
 import logging
 import os
@@ -28,7 +29,7 @@ from pqc_ready import __version__, questionnaire, report
 from pqc_ready.cli import TLS_STEPS, Target, parse_target, scan_tls, to_json
 from pqc_ready.grading import Grade
 from pqc_ready.probes.tls import PQ_GROUPS, PURE_MLKEM_GROUPS, is_ip
-from pqc_ready.web import docs
+from pqc_ready.web import docs, stats
 from pqc_ready.web.scans import Busy, Job, Scanner, Status, Step, TooMany
 
 log = logging.getLogger(__name__)
@@ -298,16 +299,56 @@ def default_scan(target: Target, address: str, step: Step) -> dict[str, Any]:
     return to_json(header, [result], [], started)
 
 
-def create_app(scanner: Scanner | None = None) -> ASGIApp:
+#: Where the /go/ links lead; each click is counted (#171).
+GO = {
+    "github": report.REPO,
+    "contribute": f"{report.REPO}#lets-build-this-together",
+}
+
+
+def create_app(
+    scanner: Scanner | None = None,
+    counts: stats.Stats | None = None,
+    stats_token: str | None = None,
+) -> ASGIApp:
+    """The web app. Stats come from the environment unless ``counts`` is given."""
     scans = scanner or Scanner(
         default_scan,
         reuse_seconds=float(os.environ.get("PQC_READY_REUSE_SECONDS", "120")),
         per_client=int(os.environ.get("PQC_READY_SCANS_PER_HOUR", "10")),
     )
+    if counts is None:
+        counts, stats_token = stats.from_env()
+
+    def finished(job: Job) -> None:
+        outcome = str(job.status)
+        counts.count(stats.SCAN, "finished" if job.status == Status.DONE else outcome)
+        if job.status == Status.DONE and job.result is not None:
+            outcome = job.result["tls"][0]["grade"]
+            counts.count(stats.GRADE, outcome)
+            took = scans.ran_for(job)
+            if took is not None:
+                counts.count(stats.DURATION, stats.duration(took))
+        counts.scanned(job.target.host, outcome)
+
+    if scans.on_finish is None:
+        scans.on_finish = finished
+
+    def seen(request: Request, page: str) -> None:
+        # Only pages a person navigated to: not the scan page's own polling.
+        if request.headers.get("sec-fetch-mode", "navigate") != "navigate":
+            return
+        counts.view(
+            page,
+            client=request.client.host if request.client else None,
+            headers=request.headers,
+            own_host=request.url.hostname,
+        )
 
     unknown_client_warned = False
 
     async def start(request: Request) -> Response:
+        seen(request, "/")
         return templates.TemplateResponse(request, "start.html")
 
     async def healthz(request: Request) -> Response:
@@ -320,6 +361,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
         try:
             target = parse_domain(domain if isinstance(domain, str) else "")
         except ValueError as e:
+            counts.count(stats.SCAN, "not a valid domain")
             return templates.TemplateResponse(
                 request,
                 "message.html",
@@ -330,6 +372,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
         # however many people ask, a site gets few handshakes from us.
         recent = scans.recent(target)
         if recent is not None:
+            counts.count(stats.SCAN, "shown a recent result")
             return RedirectResponse(f"/scan/{recent.id}", status_code=303)
         # Behind a reverse proxy, the ASGI server sets the client from the
         # proxy's forwarding header; the app never reads that header itself.
@@ -348,6 +391,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
         try:
             job = scans.submit(target, client)
         except TooMany as e:
+            counts.count(stats.SCAN, "over the hourly limit")
             return templates.TemplateResponse(
                 request,
                 "message.html",
@@ -360,6 +404,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
                 headers={"retry-after": str(e.retry_after)},
             )
         except Busy:
+            counts.count(stats.SCAN, "queue full")
             return templates.TemplateResponse(
                 request,
                 "message.html",
@@ -370,6 +415,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
                 status_code=503,
                 headers={"retry-after": str(RETRY_AFTER)},
             )
+        counts.count(stats.SCAN, "started")
         return RedirectResponse(f"/scan/{job.id}", status_code=303)
 
     def not_found(request: Request) -> Response:
@@ -394,6 +440,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
 
     def doc_route(name: str) -> Route:
         async def endpoint(request: Request) -> Response:
+            seen(request, docs.PAGES[name])
             return templates.TemplateResponse(
                 request, "doc.html", {"page": docs.page(name)}
             )
@@ -404,6 +451,7 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
         job = scans.get(request.path_params["job_id"])
         if job is None or job.result is None:
             return not_found(request)
+        counts.count(stats.DOWNLOAD, "Markdown")
         return Response(
             report.render(job.result, docs_url=str(request.base_url).rstrip("/")),
             media_type="text/markdown; charset=utf-8",
@@ -414,12 +462,14 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
         job = scans.get(request.path_params["job_id"])
         if job is None or job.result is None:
             return not_found(request)
+        counts.count(stats.DOWNLOAD, "JSON")
         return JSONResponse(job.result, headers=download_name(job, "json"))
 
     async def show(request: Request) -> Response:
         job = scans.get(request.path_params["job_id"])
         if job is None:
             return not_found(request)
+        seen(request, "/scan/…")
         return templates.TemplateResponse(
             request,
             "scan.html",
@@ -432,6 +482,31 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
                 "Status": Status,
             },
             headers={"cache-control": "no-store"},
+        )
+
+    async def go(request: Request) -> Response:
+        where = request.path_params["where"]
+        if where not in GO:
+            return not_found(request)
+        counts.count(stats.CLICK, where)
+        return RedirectResponse(GO[where], status_code=302)
+
+    async def stats_page(request: Request) -> Response:
+        given = request.path_params["token"]
+        if stats_token is None or not hmac.compare_digest(
+            given.encode(), stats_token.encode()
+        ):
+            return templates.TemplateResponse(
+                request,
+                "message.html",
+                {"title": "Page not found", "text": "There is nothing here."},
+                status_code=404,
+            )
+        return templates.TemplateResponse(
+            request,
+            "stats.html",
+            {"summary": counts.summary(), "keep_days": stats.KEEP_DOMAINS_DAYS},
+            headers={"cache-control": "no-store", "x-robots-tag": "noindex"},
         )
 
     async def favicon(request: Request) -> Response:
@@ -448,6 +523,8 @@ def create_app(scanner: Scanner | None = None) -> ASGIApp:
             Route("/scan/{job_id}.md", markdown),
             Route("/scan/{job_id}.json", json_download),
             Route("/scan/{job_id}", show),
+            Route("/go/{where}", go),
+            Route("/stats/{token}", stats_page),
             Mount("/static", StaticFiles(directory=HERE / "static"), name="static"),
         ]
     )
