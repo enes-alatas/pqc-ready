@@ -596,7 +596,8 @@ _CONTROL = re.compile(r"[\x00-\x1f\x7f]+")
 #: What makes GitHub-flavoured Markdown turn plain text into a link: a
 #: scheme's "://" and "www.". Escaping that ":" or "." stops it; checked
 #: against GitHub's own renderer (#37). Email-style "x@y.z" is still linked
-#: there whatever is escaped, so a server can at most add a mailto: link.
+#: there whatever is escaped, so a server can at most add a mailto: or
+#: xmpp: link to its own report: a known limitation (SECURITY.md, #61).
 _AUTOLINK = re.compile(r":(?=//)|(?<=[wW]{3})\.")
 
 
