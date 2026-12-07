@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Stats · pqc-ready{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block main %}
+<article class="doc stats">
+<h1>Stats</h1>
+<p>The last {{ summary.days | length }} days, by UTC day. No cookies, and no visitor addresses: unique visitors come from a hash whose daily key lives only in memory. Scanned domains are kept {{ keep_days }} days after their last scan.</p>
+
+<h2>By day</h2>
+<div class="tw"><table>
+  <thead><tr><th>Day</th><th>Page views</th><th>Visitors</th><th>Scans started</th></tr></thead>
+  <tbody>
+  {% for d in summary.days %}
+  <tr><td class="nw">{{ d.day }}</td><td>{{ d.views }}</td><td>{{ d.visitors }}</td><td>{{ d.scans }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+
+<div class="grid">
+{% for metric, rows in summary.breakdowns.items() %}
+{% set top = rows | map(attribute=1) | max %}
+<section>
+<h2>{{ metric[:1] | upper }}{{ metric[1:] }}</h2>
+<div class="tw"><table>
+  <tbody>
+  {% for key, n in rows %}
+  <tr><td>{{ key }}</td><td class="nw">{{ n }}</td><td class="bar"><meter min="0" max="{{ top }}" value="{{ n }}">{{ n }}</meter></td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+</section>
+{% endfor %}
+</div>
+
+<h2>Scanned domains</h2>
+{% if summary.domains %}
+<div class="tw"><table>
+  <thead><tr><th>Domain</th><th>Scans</th><th>Last result</th><th>Last scanned</th></tr></thead>
+  <tbody>
+  {% for d in summary.domains %}
+  <tr><td><code>{{ d.domain }}</code></td><td>{{ d.scans }}</td><td>{{ d.grade }}</td><td class="nw">{{ d.last_day }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p>None yet.</p>
+{% endif %}
+</article>
+{% endblock %}

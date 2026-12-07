@@ -34,6 +34,7 @@ Then open `https://<your domain>/`.
 | `PQC_READY_FROM` | yes | Where scans run from. Every report shows it, because a scan's result can depend on where it runs ([METHODOLOGY §5](METHODOLOGY.md#5-who-we-scan)). Name the place and the provider, for example `a server in Frankfurt, Germany (Example Cloud)`. |
 | `PQC_READY_SCANS_PER_HOUR` | no | New scans one visitor may start per rolling hour. The default is 10. |
 | `PQC_READY_REUSE_SECONDS` | no | How long a target's last result is shown again instead of a new scan. The default is 120. |
+| `PQC_READY_STATS_TOKEN` | no | Turns on [visitor stats](#visitor-stats) and is the secret part of their address. At least 32 characters: `openssl rand -hex 32`. |
 | `PQC_READY_PORT` | no | The port the app listens on, on `127.0.0.1` only. The default is 8000. Change it if another program on the server uses 8000. |
 
 ## How it is put together
@@ -56,6 +57,8 @@ Then open `https://<your domain>/`.
 - **Hardening.** The app runs as a non-root user, with a read-only file
   system, no Linux capabilities and `no-new-privileges`.
 - **Logs.** The app writes no access log, and Caddy writes none either.
+  [Visitor stats](#visitor-stats), if you turn them on, keep counts and
+  scanned domains but no addresses.
   The limit keeps visitor addresses in memory only. Two logs do record
   something:
   - When the app can't answer (it is restarting, has crashed or timed out),
@@ -73,6 +76,40 @@ Then open `https://<your domain>/`.
   the name once and refuses private, loopback and other non-public
   addresses ([SECURITY.md](../SECURITY.md)). It then connects to the
   address it checked.
+
+## Visitor stats
+
+Off unless `PQC_READY_STATS_TOKEN` is set. Then the app counts what
+visitors do, and `https://<your domain>/stats/<token>` shows the last 30
+days. Any other address under `/stats/` is "not found". Keep the token
+secret: anyone with the address can read the page.
+
+It sets no cookie, loads nothing from another site, and writes no visitor
+address anywhere. Per UTC day, it counts:
+
+- page views by page and by hour, and unique visitors. A visitor is a hash
+  of their address and browser, keyed with a random value that is kept
+  only in memory and changes every day, so the same person on two days
+  can't be linked. Only the number is written.
+- the site a visitor came from (its host name only), their browser,
+  operating system, device type (desktop, mobile or tablet) and first
+  language. Bots are counted apart, as bot views.
+- scans started and how they ended, grades, how long scans took,
+  Markdown and JSON downloads, and clicks on the GitHub and "Help us cover
+  more" links.
+
+Each kind of count keeps at most 50 different values a day, such as 50
+referring sites. Later new values that day are counted together as
+"(other)", so nobody can grow the file by sending made-up headers.
+
+It also keeps a list of scanned domains, with how often each was scanned,
+its last result and the day of its last scan. A domain is deleted 30 days
+after its last scan.
+
+The counts are in a SQLite file in the `stats` volume, so they survive
+restarts and updates. To delete them all, stop the app and remove the
+volume: `docker compose down web && docker volume rm deploy_stats`. If your
+site has a privacy notice, say there what is counted.
 
 ## Behind a Caddy you already run
 

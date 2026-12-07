@@ -36,6 +36,9 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 10001 scanner
 COPY --from=build-web /opt/pqc-ready /opt/pqc-ready
+# Where the operator's visitor stats are kept, if they are turned on
+# (docs/DEPLOY.md). A volume mounted here starts with this owner.
+RUN mkdir /data && chown scanner:scanner /data
 USER scanner
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s \

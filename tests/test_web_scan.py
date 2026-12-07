@@ -463,7 +463,7 @@ def test_finished_page_keeps_the_result_short_and_invites_contributions(
     else:
         assert midc is None
         assert '<a class="btn ghost" href="/">Scan another</a>' in acts[1]
-    assert f'href="{report.REPO}#lets-build-this-together"><svg class="gh"' in acts[1]
+    assert 'href="/go/contribute"><svg class="gh"' in acts[1]
     assert "Help us cover more</a>" in acts[1]
     card = re.search(r'<section class="card"(.*?)</section>', page, re.S)
     assert card is not None
